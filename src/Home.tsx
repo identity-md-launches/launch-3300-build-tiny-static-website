@@ -1,3 +1,4 @@
+import { BuildMode, type Mode } from "./BuildMode";
 /**
  * Home: the headline, one bar that both searches and adds, the three kinds shown as one fact, and the subjects found
  * on chain. Submitting the bar opens a subject that exists, or offers "Add this project", which opens the
@@ -13,9 +14,13 @@ import { NARROW_QUERY, noMatchText, SEARCH_PLACEHOLDER, SEARCH_PLACEHOLDER_SHORT
 import { SubjectLogo } from "./Logo";
 import { KindIcon, ToneMark } from "./KindIcon";
 import imdLogo from "./assets/imd-logo.png";
-import { HOME_HEADING } from "./config";
-import { CategoryChips, liveCategory, ProjectCard, ProjectRow, useHashLogos, ViewSwitch, useHomeView } from "./HomeViews";
+import { HOME_HEADING, HOME_SUBTITLE } from "./config";
+import { CardRowsContext } from "./HomeViews";
+import { graphPages } from "./model";
+import { usedBy } from "./graph";
+import { categoryCounts, liveCategory, ProjectCard, ProjectRow, useHashLogos, ViewSwitch, useHomeView } from "./HomeViews";
 import type { Category } from "./page";
+import { CATEGORY_WORDS } from "./Overview";
 import { LEADS_MAX, planLeads } from "./bodies";
 import type { Activity } from "./useActivity";
 import type { Example as Lines3 } from "./example";
@@ -162,17 +167,25 @@ function SubjectItem({ s, reading, failed, retry, figure = "" }: { s: SubjectSum
 
 type ListView = "all" | "stale" | "saved";
 /** All, only the pages that need a rebuild, or only the projects saved on this device. */
-function ListFilter({ all, needs, saved, view, set, checking }: { all: number; needs: number; saved: number; view: ListView; set: (v: ListView) => void; checking: boolean }) {
+/**
+ * One row of chips (revision 38): All, each category with projects, then Needs a rebuild and Saved. All clears both
+ * the category and the filter; a category and a filter can be combined.
+ */
+function FilterChips({ rows, all, needs, saved, view, set, cat, setCat, checking }: { rows: Pick<SubjectSummary, "category">[]; all: number; needs: number; saved: number; view: ListView; set: (v: ListView) => void; cat: Category | null; setCat: (c: Category | null) => void; checking: boolean }) {
   return (
-    <div className="filter" role="group" aria-label="Show projects">
-      <button type="button" className="btn btn-filter" aria-pressed={view === "all"} onClick={() => set("all")}>
+    <div className="cat-chips" role="group" aria-label="Filter projects">
+      <button type="button" className="chip" aria-pressed={view === "all" && cat === null} onClick={() => { set("all"); setCat(null); }}>
         All <span className="num">{all.toLocaleString("en-US")}</span>
       </button>
-      <button type="button" className="btn btn-filter" aria-pressed={view === "stale"} onClick={() => set("stale")}>
-        <span className="wide-only">Needs a rebuild</span>
-        <span className="narrow-only">Rebuild</span> {checking ? <span className="sr-only">(still checking)</span> : <span className="num">{needs.toLocaleString("en-US")}</span>}
+      {categoryCounts(rows).map(({ category, n }) => (
+        <button key={category} type="button" className="chip" aria-pressed={cat === category} onClick={() => setCat(cat === category ? null : category)}>
+          {CATEGORY_WORDS[category]} <span className="num">{n.toLocaleString("en-US")}</span>
+        </button>
+      ))}
+      <button type="button" className="chip" aria-pressed={view === "stale"} onClick={() => set(view === "stale" ? "all" : "stale")}>
+        Needs a rebuild {checking ? <span className="sr-only">(still checking)</span> : <span className="num">{needs.toLocaleString("en-US")}</span>}
       </button>
-      <button type="button" className="btn btn-filter" aria-pressed={view === "saved"} onClick={() => set("saved")}>
+      <button type="button" className="chip" aria-pressed={view === "saved"} onClick={() => set(view === "saved" ? "all" : "saved")}>
         Saved <span className="num">{saved.toLocaleString("en-US")}</span>
       </button>
     </div>
@@ -217,7 +230,7 @@ export const PAGE_ROWS = 30;
 const listNote = (shown: number, all: number, q: string, only: boolean) =>
   q ? `${plural(shown, "project")} ${only ? "that need a rebuild " : ""}match “${q}”.` : only ? `${plural(shown, "project")} need${shown === 1 ? "s" : ""} a rebuild.` : "";
 
-export type AddInput = { domain: string; address: string; chain: string; leads?: string[] };
+export type AddInput = { domain: string; address: string; chain: string; leads?: string[]; deep?: boolean };
 
 /** "No page yet for <input>": the price, a chain picker for an address, and "Add this project". */
 function AddOffer({ q, shown, price, onAdd }: { q: Extract<Lookup, { kind: "domain" | "address" }>; shown: string; price: string; onAdd: (i: AddInput) => string | null }) {
@@ -225,17 +238,18 @@ function AddOffer({ q, shown, price, onAdd }: { q: Extract<Lookup, { kind: "doma
   const [other, setOther] = useState(q.kind === "address" && q.chainId !== null ? String(q.chainId) : "");
   const [msg, setMsg] = useState("");
   const [leadsRaw, setLeadsRaw] = useState("");
+  const [mode, setMode] = useState<Mode>("standard");
   const leads = planLeads(leadsRaw);
   const cost = /IMD$/.test(price) ? price : "what the swarm charges";
   const add = () => {
-    if (q.kind === "domain") return setMsg(onAdd({ domain: q.domain, address: "", chain: "", leads: leads.links }) ?? "");
+    if (q.kind === "domain") return setMsg(onAdd({ domain: q.domain, address: "", chain: "", leads: leads.links, deep: mode === "deep" }) ?? "");
     const id = chain === OTHER_CHAIN ? other.trim() : chain;
     if (!/^\d{1,12}$/.test(id) || Number(id) < 1) {
       setMsg("Write the chain ID as a number, such as 137.");
       document.getElementById("offer-chain-other")?.focus();
       return;
     }
-    setMsg(onAdd({ domain: "", address: q.address, chain: id, leads: leads.links }) ?? "");
+    setMsg(onAdd({ domain: "", address: q.address, chain: id, leads: leads.links, deep: mode === "deep" }) ?? "");
   };
   return (
     <div className="offer" role="status" aria-live="polite">
@@ -260,6 +274,7 @@ function AddOffer({ q, shown, price, onAdd }: { q: Extract<Lookup, { kind: "doma
           <p className="small">Its page will be filed under {chain === OTHER_CHAIN ? (other.trim() ? `chain ${other.trim()}` : "the chain you write") : chainName(chain)}.</p>
         </div>
       )}
+      <BuildMode id="offer-mode" mode={mode} set={setMode} />
       <div className="field leads-field">
         <label htmlFor="offer-leads">Research to start from <span className="small">(optional)</span></label>
         <textarea id="offer-leads" rows={2} spellCheck={false} autoCapitalize="none" autoComplete="off" placeholder="https://example.com/research" value={leadsRaw} onChange={(e) => setLeadsRaw(e.target.value)} aria-describedby="offer-leads-hint" />
@@ -498,6 +513,11 @@ export function Home({ items, error, loading, retrying, cached, digests, logos, 
     if (cat && !liveCat && items !== null) setCat(null);
   }, [cat, liveCat, items]);
   const filtered = liveCat ? filteredAll.filter((s) => s.category === liveCat) : filteredAll;
+  // Used by on each card: how many other pages' links point at it (src/graph.ts).
+  const usedCounts = useMemo(() => {
+    const pages = graphPages(all);
+    return new Map(all.map((s) => [s.id, usedBy(s.id, pages).length] as const));
+  }, [all]);
   const shown = sortProjects(filtered, sort, facts);
   // Reads still under way can add a contract to the list or mark a page out of date.
   const pendingReads = !!busy;
@@ -625,10 +645,10 @@ export function Home({ items, error, loading, retrying, cached, digests, logos, 
       <div className="hero">
         <h1 id="home-title" tabIndex={-1}>{HOME_HEADING}</h1>
         <p className="lead">
-          Everything is checked by{" "}
+          {HOME_SUBTITLE} Checked by{" "}
           <a className="imd-link" href="https://imd.fun" target="_blank" rel="noopener noreferrer">
             <img className="imd-logo" src={imdLogo} width={18} height={18} alt="" decoding="async" />
-            IMD, a distributed swarm of AI agents
+            IMD, a swarm of AI agents
           </a>
           .
         </p>
@@ -695,16 +715,14 @@ export function Home({ items, error, loading, retrying, cached, digests, logos, 
             {/* One set of controls above both list states: typing past the last match never unmounts the field. */}
             {/* One row: the filter buttons on the left, "Sort by" on the right. */}
             <div className="list-bar">
-              <ListFilter all={all.length} needs={needs} saved={savedRows} view={view} set={(v) => { setView(v); setLimit(PAGE_ROWS); }} checking={pendingReads} />
-              <div className="list-tools">
-                <ViewSwitch view={layout} set={setLayout} />
-                <ListSort sort={sort} setSort={setSort} />
-              </div>
+              <ViewSwitch view={layout} set={setLayout} />
+              <ListSort sort={sort} setSort={setSort} />
             </div>
-            <CategoryChips rows={filteredAll} value={liveCat} set={(c) => { setCat(c); setLimit(PAGE_ROWS); }} />
+            <FilterChips rows={filteredAll} all={all.length} needs={needs} saved={savedRows} view={view} set={(v) => { setView(v); setLimit(PAGE_ROWS); }} cat={liveCat} setCat={(c) => { setCat(c); setLimit(PAGE_ROWS); }} checking={pendingReads} />
             {shown.length ? (
               <>
                 <p className="small list-note" aria-live="polite">{onlyStale && pendingReads ? "Checking which pages need a rebuild…" : listNote(shown.length, all.length, q.trim(), onlyStale)}</p>
+                <CardRowsContext.Provider value={usedCounts}>
                 <ul className={layout === "cards" ? "pcards" : "prows"}>
                   {shown.slice(0, limit).map((s) =>
                     // A row still being read (or whose read failed) keeps its placeholder, with its retry.
@@ -717,6 +735,7 @@ export function Home({ items, error, loading, retrying, cached, digests, logos, 
                     ),
                   )}
                 </ul>
+                </CardRowsContext.Provider>
                 {shown.length > limit && (
                   <p className="show-more">
                     <button type="button" className="btn" onClick={() => setLimit((n) => n + PAGE_ROWS)}>

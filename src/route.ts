@@ -27,6 +27,8 @@ export interface Route {
   contributors?: boolean;
   /** "#/s/<subject>/l/<job id>:<line id>": the Record at that line, highlighted. */
   address?: string;
+  /** "#/map", "#/map?focus=<subject>" (centred on it) or "#/map?sample" (three subjects of sample data). */
+  map?: { focus: string | null; sample: boolean };
 }
 
 /** Which tab a part after the subject opens, and the element inside it. */
@@ -64,6 +66,12 @@ export function routeOf(hash: string): Route {
   // "#/add/" with nothing after it: home with the lookup field empty and focused, for a related project whose
   // record gives no usable domain or contract.
   if (h === "/docs" || h === "/docs/") return { subject: null, tab: "overview", target: null, docs: true };
+  const map = /^\/map\/?(?:\?(.*))?$/.exec(h);
+  if (map) {
+    const q = new URLSearchParams(map[1] ?? "");
+    const f = q.get("focus")?.trim().toLowerCase() ?? "";
+    return { subject: null, tab: "overview", target: null, map: { focus: f && isSubjectId(f) ? canonicalId(f) : null, sample: q.has("sample") } };
+  }
   if (h === "/contributors" || h === "/contributors/") return { subject: null, tab: "overview", target: null, contributors: true };
   const w = /^\/w\/(0x[0-9a-fA-F]{40})\/?$/.exec(h);
   if (w) return { subject: null, tab: "overview", target: null, wallet: w[1]!.toLowerCase() };
@@ -125,3 +133,6 @@ export const to = (part = "") => subjectHref(current, part);
 
 /** The contributors page. */
 export const CONTRIBUTORS_HREF = "#/contributors";
+
+/** The map, optionally centred on one subject. */
+export const mapHref = (focus?: string) => (focus ? `#/map?focus=${encodeURIComponent(focus)}` : "#/map");

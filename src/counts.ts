@@ -1,3 +1,5 @@
+import { readDeepObjective } from "./bodies";
+import { APP_TAG as DEEP_APP_TAG } from "./config";
 /**
  * Which jobs count.
  *
@@ -225,6 +227,13 @@ const indexes = (hay: string, needle: string) => {
  * against other jobs), an older objective that counts only when a later counted rebuild adopts its result, or neither.
  */
 export function shapeOf(req: { subject: string; kind: string; bodyJson: Record<string, unknown> | null }): Shape {
+  // Deep research: the fixed lines around a page objective, which is then checked exactly like a job's.
+  if (req.kind === "deep") {
+    const d = readDeepObjective(req.bodyJson?.objective);
+    if (!d) return NO;
+    if (d.subject !== req.subject) return BADSUBJECT;
+    return shapeOf({ subject: req.subject, kind: "add", bodyJson: { objective: d.page, tag: { app: DEEP_APP_TAG, kind: "add", subject: d.subject } } });
+  }
   const o = req.bodyJson?.objective;
   if (typeof o !== "string" || !o || !KINDS.has(req.kind)) return NO;
   const kind = req.kind as CountKind;

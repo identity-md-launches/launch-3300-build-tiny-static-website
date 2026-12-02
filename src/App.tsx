@@ -1,3 +1,5 @@
+import { MapView } from "./Explorer";
+import { graphPages } from "./model";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatUnits, stringToHex, type Hex } from "viem";
 import { ACTIONS, CHAIN_ID, EMPTY_SELECTOR, ERC20_ABI, ETHERSCAN, IMD, INTAKE, INTAKE_ABI, ZERO_ADDRESS, HOME_TITLE } from "./config";
@@ -52,7 +54,8 @@ import { useDigests } from "./digest";
 import type { Activity } from "./useActivity";
 import { NoteForm, SuggestProvider, TrayBar, type Quote } from "./Suggest";
 import { parseItems, takeConfirmSeed, type ConfirmSeed } from "./changes";
-import { CHANGES, FIRST_PAGE, REBUILD, type RequestKind } from "./requests";
+import { CHANGES, DEEP, FIRST_PAGE, REBUILD, type RequestKind } from "./requests";
+import { BuildMode, type Mode } from "./BuildMode";
 import { actionId, askFor, noteShownPrice, prepareAsk, priceOfAsk, readPrice, shownPrice, type Ask, type Prepared } from "./requests/ask";
 
 export { askFor, priceOfAsk, type Ask };
@@ -104,9 +107,10 @@ export async function askInstructionsReachable(a: Pick<Ask, "instructions" | "ki
 /* ---------- Actions ---------- */
 
 /** "Rebuild the page": the research action, starting from the page shown now and everything completed after it. */
-export function rebuildAsk(prior: Prior, subject: SubjectRef, hasPage: boolean, channels: ChannelTie[] = [], moreChannels = 0, leads: string[] = []): Ask {
-  const kind = hasPage ? REBUILD : FIRST_PAGE;
-  const a = askFor(kind, { prior, subject, channels, moreChannels, leads }, { title: hasPage ? `Rebuild the page of ${subject.id}` : `Create the page of ${subject.id}` });
+export function rebuildAsk(prior: Prior, subject: SubjectRef, hasPage: boolean, channels: ChannelTie[] = [], moreChannels = 0, leads: string[] = [], deep = false): Ask {
+  const kind = deep ? DEEP : hasPage ? REBUILD : FIRST_PAGE;
+  const what = hasPage ? `Rebuild the page of ${subject.id}` : `Create the page of ${subject.id}`;
+  const a = askFor(kind, { prior, subject, channels, moreChannels, leads, first: !hasPage }, { title: deep ? `${what} (deep research)` : what });
   const body = a.body as { objective: string };
   return {
     ...a,
@@ -167,7 +171,8 @@ function RebuildCard({ onAsk, rec, price, onRefresh, refreshing, known = true, u
   const rebuild = !!rec.page || jobs.finished;
   const [leadsRaw, setLeadsRaw] = useState("");
   const leads = planLeads(leadsRaw);
-  const ask = rebuildAsk(rec.prior, rec.subject, rebuild, rec.promptChannels.list, rec.promptChannels.more, leads.links);
+  const [mode, setMode] = useState<Mode>("standard");
+  const ask = rebuildAsk(rec.prior, rec.subject, rebuild, rec.promptChannels.list, rec.promptChannels.more, leads.links, mode === "deep");
   const prior = priorText(rec.prior);
   // Never opened for payment over the limit: the objective must fit in 7,900 characters.
   // One rebuild at a time: while one for this subject is pending, its button is replaced by where to follow it.
@@ -240,6 +245,7 @@ function RebuildCard({ onAsk, rec, price, onRefresh, refreshing, known = true, u
       ) : (
         <SnapshotNote rec={rec} onRefresh={onRefresh} refreshing={refreshing} />
       )}
+      {rec.snapshot.ok && !running && <BuildMode id="rebuild-mode" mode={mode} set={setMode} />}
       {rec.snapshot.ok && !running && <LeadsField id="rebuild-leads" value={leadsRaw} onChange={setLeadsRaw} plan={leads} />}
       {rec.snapshot.ok && ask.warning && <p className="warn">{ask.warning}</p>}
       {running ? (
@@ -1089,15 +1095,15 @@ export default function App() {
   const items = useMemo(() => (allItems ? readable(allItems) : allItems), [allItems]);
   const unreadable = useMemo(() => unreadableBySubject(activity.items ?? []), [activity.items]);
   const readingFiles = !!subject && activity.items !== null && items === null;
-  const subjects = useMemo<Findable[]>(() => subjectSummaries(counted ?? [], digests, logos).map((s) => ({ id: s.id, main: s.main, contracts: s.contracts, ranked: s.ranked })), [activity.items, digests, logos]);
+  const subjects = useMemo<Findable[]>(() => subjectSummaries(counted ?? [], digests, logos).map((s) => ({ id: s.id, main: s.main, contracts: s.contracts, ranked: s.ranked, name: s.name, ...(s.graph ? { graph: s.graph } : {}) })), [activity.items, digests, logos]);
   useEffect(() => {
-    if (!subject && !route.docs && !route.wallet && !route.contributors) document.title = HOME_TITLE;
+    if (!subject && !route.docs && !route.wallet && !route.contributors && !route.map) document.title = HOME_TITLE;
   }, [subject, route.docs, route.wallet, route.contributors]);
   // The header search lists every project the home list shows, with its logo.
   const searchEntries = useMemo<SearchEntry[]>(() => subjectSummaries(counted ?? [], digests, logos), [counted, digests, logos]);
 
   /** The home form: the Rebuild dialog for that subject, starting from its record when it already has one. */
-  const addProject = (input: { domain: string; address: string; chain: string; leads?: string[] }): string | null => {
+  const addProject = (input: { domain: string; address: string; chain: string; leads?: string[]; deep?: boolean }): string | null => {
     if (Object.keys(validateSubject(input)).length) return "Fix the fields above.";
     if (activity.items === null) return "Wait until the list has loaded from Ethereum.";
     // A failed read leaves no earlier files to start from; never offer a paid rebuild on an unknown record.
@@ -1118,7 +1124,7 @@ export default function App() {
     const plan = planRebuild(mine, ref);
     if (plan.needsReads) return `The page of ${ref.id} dropped lines whose files must be read first. Open its page and rebuild it from Contribute.`;
     if (!plan.ok) return `An earlier result of ${ref.id} could not be read yet. Open its page and use Refresh.`;
-    const a = rebuildAsk(plan.prior, ref, plan.hasPage, plan.channels, plan.moreChannels, input.leads ?? []);
+    const a = rebuildAsk(plan.prior, ref, plan.hasPage, plan.channels, plan.moreChannels, input.leads ?? [], !!input.deep);
     if (a.warning) return a.warning;
     openAsk(a);
     return null;
@@ -1130,13 +1136,15 @@ export default function App() {
       <header className="top">
         <div className="top-row">
           <a className="brand" href="#/">Swarmpedia <span className="brand-beta">beta</span></a>
-          <HeaderSearch entries={searchEntries} home={!subject && !route.docs && !route.wallet && !route.contributors} />
+          <HeaderSearch entries={searchEntries} home={!subject && !route.docs && !route.wallet && !route.contributors && !route.map} />
           <Connect />
           <SiteMenu docs={!!route.docs} contributors={!!route.contributors} />
         </div>
       </header>
       <main id="root-main" tabIndex={-1}>
-        {route.docs ? (
+        {route.map ? (
+          <MapView pages={graphPages(subjects.map((s) => ({ id: s.id, name: s.name ?? s.id, graph: s.graph })))} focus={route.map.focus} sample={route.map.sample} />
+        ) : route.docs ? (
           <Docs quote={rebuildQuote} example={example} digests={digests} logos={logos} />
         ) : route.contributors ? (
           <Contributors activity={activity} />

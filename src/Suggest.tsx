@@ -591,6 +591,17 @@ export function startAnswer(s: Pick<SuggestState, "drafts" | "subject">, questio
   location.hash = href;
 }
 
+/** The note "Ask the swarm to check" fills in: the checklist question on the first line, the cursor on the next. */
+export const checkNote = (question: string) => `Please check against the contracts: ${question.trim()}\n`;
+/** "Ask the swarm to check" on a "Not checked yet." checklist row: opens Suggest changes with the question filled in. */
+export function startCheck(s: Pick<SuggestState, "drafts" | "subject">, question: string, href: string) {
+  const cur = s.drafts.current.get(s.subject);
+  s.drafts.current.set(s.subject, { note: checkNote(question), links: cur?.links ?? "" });
+  caretPending = true;
+  window.dispatchEvent(new Event(ANSWER_EVENT));
+  location.hash = href;
+}
+
 export function NoteForm() {
   return <ChangePanel target={OPEN_TARGET} mode="open" />;
 }

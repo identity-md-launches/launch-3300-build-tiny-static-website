@@ -3,7 +3,8 @@
  * the switch between them, remembered in this browser. A card shows the first screenshot cropped from the top at 16 by
  * 10 (or the logo on a light tile), logo and name, one_line, the category, a play button to the app and "Dive in".
  */
-import { useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { CardRows } from "./Explorer";
 import { fetchLogoByHash, fetchShot } from "./api";
 import type { Digest } from "./model";
 import { kvSet } from "./store";
@@ -50,6 +51,9 @@ export function ViewSwitch({ view, set }: { view: HomeView; set: (v: HomeView) =
       <button type="button" aria-pressed={view === "list"} onClick={() => set("list")}>
         List
       </button>
+      <a className="view-map" href="#/map">
+        Map
+      </a>
     </div>
   );
 }
@@ -153,8 +157,12 @@ function lineOf(s: SubjectSummary): string {
   return s.status ? statusText(s.status) : "No page yet.";
 }
 
+/** Used by counts for Home's cards, by subject id. */
+export const CardRowsContext = createContext<Map<string, number>>(new Map());
+
 export function ProjectCard({ s, items }: { s: SubjectSummary; items: Activity[] | null }) {
   const shot = useCardShot(s, items);
+  const used = useContext(CardRowsContext);
   const href = subjectHref(s.id);
   return (
     <li className="pcard">
@@ -176,6 +184,7 @@ export function ProjectCard({ s, items }: { s: SubjectSummary; items: Activity[]
           <SaveStar id={s.id} name={s.name} />
         </div>
         <p className="pcard-line">{lineOf(s)}</p>
+        {s.hasPage && <CardRows glance={s.glance} used={used.get(s.id) ?? 0} />}
         <div className="pcard-foot">
           <CategoryChip category={s.category} />
           <PlayButton app={s.app} name={s.name} />

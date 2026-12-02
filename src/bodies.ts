@@ -5,7 +5,8 @@ import rebuildTemplate from "../templates/rebuild.txt?raw";
 import rebuildTemplateV1 from "../templates/rebuild-v1.txt?raw";
 import rebuildTemplateV2 from "../templates/rebuild-v2.txt?raw";
 import editTemplate from "../templates/edit.txt?raw";
-import { APP_TAG } from "./config";
+import deepTemplate from "../templates/deep.txt?raw";
+import { APP_TAG, DEEP_LEAD, DEEP_LIMITS } from "./config";
 import { DEFAULT_SUBJECT, describeSubject, type SubjectRef } from "./subject";
 import { INSTRUCTIONS, instructionsOf } from "./instructions";
 
@@ -16,6 +17,8 @@ export const RESEARCH_OBJECTIVE = objective.trim();
 export const SOURCE_TEMPLATE = sourceTemplate.trim();
 /** The page objective sent now: "<Write|Rebuild> the Swarmpedia page for <subject id>. [Its main contract is …] …". */
 export const REBUILD_TEMPLATE = rebuildTemplate.trim();
+/** The Deep research objective around the standard page objective (templates/deep.txt). */
+export const DEEP_TEMPLATE = deepTemplate.trim();
 /** The page objective as sent with every instruction file published before the Swarmpedia name (see src/openings.ts). */
 export const REBUILD_TEMPLATE_V1 = rebuildTemplateV1.trim();
 /**
@@ -500,6 +503,27 @@ export const REBUILD_OUTPUTS = [
 ];
 
 /** "Rebuild the page": the research action and tag, with the earlier results filled in. */
+/** The Deep research objective (templates/deep.txt): the lead line, research only, the standard page objective, delivery. */
+export const deepObjective = (p: Prior, subject: SubjectRef, channels: ChannelTie[] = [], moreChannels = 0, opts: PageOptions = {}) =>
+  fillTemplate(DEEP_TEMPLATE, { SUBJECT: subject.id }).replace("<PAGE>", rebuildObjective(p, subject, channels, moreChannels, opts));
+/** The goal body: no tag and no outputs (the goal accepts neither). */
+export function deepBody(p: Prior, subject: SubjectRef, channels: ChannelTie[] = [], moreChannels = 0, opts: PageOptions = {}) {
+  return { objective: deepObjective(p, subject, channels, moreChannels, opts), ...DEEP_LIMITS };
+}
+/**
+ * A Deep objective read back: its subject and its page objective (line 3), or null when the fixed lines differ.
+ * The page objective is then checked exactly like a job's.
+ */
+export function readDeepObjective(o: unknown): { subject: string; page: string } | null {
+  if (typeof o !== "string") return null;
+  const parts = o.split("\n");
+  const t = DEEP_TEMPLATE.split("\n");
+  if (parts.length !== t.length || !parts[0]!.startsWith(DEEP_LEAD)) return null;
+  const subject = parts[0]!.slice(DEEP_LEAD.length);
+  if (!subject || /\s/.test(subject) || parts[1] !== t[1] || parts[3] !== t[3]) return null;
+  return { subject, page: parts[2]! };
+}
+
 export function rebuildBody(p: Prior, subject: SubjectRef, channels: ChannelTie[] = [], moreChannels = 0, opts: PageOptions = {}) {
   return {
     tag: jobTag("add", subject.id),

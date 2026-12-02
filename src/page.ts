@@ -1,3 +1,4 @@
+import { parseAnswers, parseChecklist, parseLinks as parseGraphLinks, parseThings, type Answers, type CheckRow, type Link as GraphLink, type Thing } from "./graph";
 import { isAddressFor } from "./addr";
 import { statusWord as liveStatus } from "./liveness";
 /** Turns untrusted page.json and lines.json into plain strings. Nothing here is ever rendered as HTML. */
@@ -281,6 +282,11 @@ export interface Page {
   explained?: Explained;
   /** Proofs a browser can re-run: one eth_call at the latest block, one value. */
   ask?: Ask[];
+  /* Parts added with the explorer instructions (rebuild-d42da8567122.txt and since), each only when valid (src/graph.ts). */
+  answers?: Answers;
+  checklist?: CheckRow[];
+  things?: Thing[];
+  links?: GraphLink[];
 }
 
 export const CATEGORIES = ["protocol", "app", "network", "token", "ai", "tool", "other"] as const;
@@ -980,7 +986,16 @@ function newParts(j: Record<string, unknown>, subject: Record<string, unknown>, 
   const screenshots = parseScreenshots(j.screenshots);
   const explained = parseExplained(j.explained);
   const ask = parseAsk(j.ask, new Set(lines.filter((l) => l.kind === "proof").map((l) => l.id)));
+  const lineIds = new Set(lines.map((l) => l.id));
+  const answers = parseAnswers(j.answers, lineIds);
+  const checklist = parseChecklist(j.checklist, lineIds);
+  const things = parseThings(j.things);
+  const links = parseGraphLinks(j.links, things, domain, lineIds);
   return {
+    ...(answers ? { answers } : {}),
+    ...(checklist ? { checklist } : {}),
+    ...(things.length ? { things } : {}),
+    ...(links.length ? { links } : {}),
     ...(category ? { category } : {}),
     ...(app ? { app } : {}),
     ...(screenshots.length ? { screenshots } : {}),

@@ -11,6 +11,8 @@ export interface PageInput {
   moreChannels?: number;
   /** "Research to start from": up to 10 https links. */
   leads?: string[];
+  /** Deep research only: write ("Write the Swarmpedia page") rather than rebuild. */
+  first?: boolean;
 }
 
 export const FIRST_PAGE: RequestKind<PageInput> = {

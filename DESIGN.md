@@ -336,3 +336,15 @@ Tokens, type scale and colours are unchanged; every new rule uses the existing v
   the frame's subtle background shows on its sides. Its size cannot change the layout, loaded or not. These figures
   come from the CSS. None was rendered in revision 35, because no browser could launch here.
 - No other visual change. category, app, explained and ask are parsed but not drawn until the next job.
+
+## Revision 38: explorer components (from src/styles.css, "Explorer" block)
+
+Tokens are unchanged: the gray, violet, amber and green scales in `:root`, `--color-*` roles, and the six-size type scale (32, 22, 17, 16, 14, 13 px). Spacing uses `--space-*`; controls use `--radius-control`.
+
+- **At a glance** (`.glance-cards`): three equal columns (`repeat(3, minmax(0,1fr))`, gap `--space-3`), one column below 768 px. Each card is a full-size button (1px `--color-border`, `--space-4` padding, 17 px title, body text, accent "See the lines it rests on"). A "Not checked yet." card has a dashed border on `--color-bg-subtle`.
+- **Checked against the contracts** (`.check-row`): a two-column grid (question 2fr, answer 3fr) with dividers; a single column below 768 px. A "Not checked yet." row is tinted `--amber-50` with `--amber-800` text and a 36 px "Ask the swarm to check" button.
+- **Connections** (`.conn-row`): 9rem label column and a wrapping list of entries with a "line N" link button; label above the list below 768 px. The "See it on the map" button sits on the heading row.
+- **Home card rows** (`.card-rows`): three 13 px rows (6.5rem label, value cut to one line with an ellipsis). "Needs a rebuild" in `--amber-800` when the page has no answers. The view switch gains a "Map" link styled like its buttons.
+- **Build mode** (`.build-mode`): a fieldset with two 40 px radio rows (Standard, Deep).
+- **Map** (`.mapview`): chips toggle link types (a switched-off chip is struck through and grey). The canvas is absolutely positioned inside `.map-scroll` (overflow auto, max-height 75vh, `--color-bg-subtle`), so it scrolls sideways inside its own box on a phone. Boxes are 200 × 44 px in three columns 140 px apart; subjects have a dark border and bold name, dashed boxes mean "not checked yet". Arrows are 1.4 px curves in `--color-text-secondary` with 11 px labels; a picked box turns its arrows violet. The side panel is 280 px to the right on wide screens and full width below the map under 768 px; its close button is a 44 px target.
+- **Fixes**: Go deeper's summary row never wraps its chevron away from the label; a how-it-works sentence keeps its last word and its mark together (`.mark-tail`, nowrap).

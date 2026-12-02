@@ -1,6 +1,6 @@
 /** Reads the Intake's events from public RPCs, with no wallet. */
 import { decodeAbiParameters, hexToString, trim, type Hex } from "viem";
-import { ACTIONS, INTAKE, LAUNCH_BLOCK, RPCS, TAG_NEEDLE, TOPIC_COMPLETED, TOPIC_REQUESTED } from "./config";
+import { ACTIONS, DEEP_LEAD, INTAKE, LAUNCH_BLOCK, RPCS, TAG_NEEDLE, TOPIC_COMPLETED, TOPIC_REQUESTED } from "./config";
 import { matchOracleQuestion } from "./bodies";
 import { canonicalId, DEFAULT_SUBJECT, isSubjectId } from "./subject";
 
@@ -142,6 +142,8 @@ export function decodeRequested(log: RawLog): TaggedRequest | null {
   const text = hexToString(body);
   const action = hexToString(trim(log.topics[3]!, { dir: "right" }));
   const tagged = text.includes(TAG_NEEDLE);
+  // Deep research: a goal whose objective's first line is "Swarmpedia rec-test-1 add <subject>" belongs to it.
+  if (action === ACTIONS.goal) return decodeDeep(log, text, action, amount);
   if (!tagged && action !== ACTIONS.oracle) return null;
   let bodyJson: Record<string, unknown> | null = null;
   try {
@@ -165,6 +167,37 @@ export function decodeRequested(log: RawLog): TaggedRequest | null {
     title: match?.title ?? "",
     subject,
     template: match?.template ?? "",
+    amount,
+    blockNumber: BigInt(log.blockNumber),
+    logIndex: Number(log.logIndex ?? "0x0"),
+    transactionHash: log.transactionHash,
+  };
+}
+
+/** A goal Requested event this site sent: its objective begins with the Deep lead line (src/requests/deep.ts). */
+function decodeDeep(log: RawLog, text: string, action: string, amount: bigint): TaggedRequest | null {
+  let bodyJson: Record<string, unknown> | null = null;
+  try {
+    const parsed = JSON.parse(text);
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) bodyJson = parsed as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+  const o = bodyJson?.objective;
+  if (typeof o !== "string" || !o.startsWith(DEEP_LEAD)) return null;
+  const first = o.slice(DEEP_LEAD.length).split("\n")[0]!.trim();
+  const subject = subjectOfTag(first);
+  if (!first || subject === null) return null;
+  return {
+    requestId: log.topics[1]!,
+    payer: `0x${log.topics[2]!.slice(26)}` as Hex,
+    action,
+    body: text,
+    bodyJson,
+    kind: "deep",
+    title: "",
+    subject,
+    template: "",
     amount,
     blockNumber: BigInt(log.blockNumber),
     logIndex: Number(log.logIndex ?? "0x0"),

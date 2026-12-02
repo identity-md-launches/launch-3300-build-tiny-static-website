@@ -39,6 +39,9 @@ export interface KnownContract {
  * `main` is the main contract alone, for callers that know nothing more; its chain is treated as unknown.
  */
 export interface Findable {
+  /** The page's name and explorer data (src/graph.ts), when known: Connections, Used by and the map read them. */
+  name?: string;
+  graph?: import("./model").DigestGraph;
   id: string;
   contracts?: KnownContract[];
   /** Addresses ranked by how they tie to the subject (3 own contract, 2 Key facts, 1 a proof's checked contract). */

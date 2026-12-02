@@ -197,11 +197,17 @@ const linesOf = (m: Pick<RecordModel, "resolve">, s: ExplainedSentence): Line[] 
 /** One explained sentence: clicking it (or Enter) opens the lines it rests on in Record, like a summary sentence's marks. */
 export function ExplainedText({ s, m, openLines }: { s: ExplainedSentence; m: Pick<RecordModel, "resolve">; openLines: (ids: string[]) => void }) {
   const refs = linesOf(m, s);
+  // G25: the last word and the mark never part, so the mark is never alone on a new line.
+  const cut = s.text.trimEnd().lastIndexOf(" ");
+  const head = cut > 0 ? s.text.slice(0, cut + 1) : "";
+  const tail = cut > 0 ? s.text.trimEnd().slice(cut + 1) : s.text.trimEnd();
   const body = (
     <>
-      {formatNumbers(s.text)}
-      {"⁠"}
-      <ExplainedMark kind={s.kind} />
+      {head && formatNumbers(head)}
+      <span className="mark-tail">
+        {formatNumbers(tail)}
+        <ExplainedMark kind={s.kind} />
+      </span>
     </>
   );
   if (!refs.length) return <span className="x-text">{body}</span>;

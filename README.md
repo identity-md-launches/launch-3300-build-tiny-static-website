@@ -967,8 +967,8 @@ bytes (`INSTRUCTIONS_GATEWAY` in `src/config.ts`, `fetchUrlOf` and `rawCid` in `
 `https://ipfs.filebase.io/ipfs/<raw CIDv1 of the file's sha256>?filename=<name>-<hash12>.txt`
 
 <!-- instructions:start -->
-- rebuild: `https://ipfs.filebase.io/ipfs/bafkreidtkhth6ry3gfi2qi5cqtnhszrufhw4tluv4uja2ypx6tjetygdy4?filename=rebuild-7351e67f471b.txt`,
-  sha256 `7351e67f471b3151a823a284da79663429edc9ae95e5120d61f7f4d249e0c3c7`
+- rebuild: `https://ipfs.filebase.io/ipfs/bafkreigufwufm4jcdyq3cat4hiazp7cyclf22z3c6np2ictjz6wrzsi54m?filename=rebuild-d42da8567122.txt`,
+  sha256 `d42da85671221e21b1027c3a0197fc5812cbad6762f35fa40a69cfad1cc91de3`
 - changes: `https://ipfs.filebase.io/ipfs/bafkreigxhuks6f3ea3i7h7sc7gzb5rz5r4kibq6xvnlquztptdnveo5aau?filename=changes-d73d152f1764.txt`,
   sha256 `d73d152f176406d1f3fe42f9b21ec73d8f1480c3d7ab570a666f98db523ba005`
 <!-- instructions:end -->
@@ -1392,3 +1392,45 @@ test and the e2e suite brought up to date with items A to E). Earlier details an
 - `npm test` (vitest): 27 files, 390 tests, all passing. `tests/counts.test.ts` covers the gate (changed hash, appended text, inserted text inside an item, a prior from another subject, a rebuild file in a changes job, account-level channels, reconsider marks, legacy adoption, one-address historical files) and line addresses (carried source line, `also`, routes, docs section order). Older suites that build activities with placeholder objectives import `tests/legacy-gate.ts`, which counts every result they pass, so they keep testing the model behaviour they were written for.
 - Design probe (`taste.mjs`): **not run**. Playwright installed under `$TMPDIR`, but Chromium could not launch in this sandbox ("Target page, context or browser has been closed"). No screenshots, rendered measurements or contrast ratios were taken; the 390-wide first screen was not checked visually. The home lead was shortened to one sentence so the lookup moves up.
 - Better Interface review, without a browser: accessibility (copy icon has an accessible name; profile and docs use one `h1` and ordered `h2`s; the wallet menu focuses its first item and closes on Escape), layout (docs column 760px; totals grid auto-fit; token parts nowrap except the purpose), writing (docs in plain short sections, no jargon), typography (no new sizes; six-size scale kept), colours (existing tokens only), UI (the menu link and rows reuse existing control heights). Rendered checks in every domain remain unperformed.
+
+## Revision 38: a readable explorer for onchain apps
+
+The site is now an explorer: what each app does, who controls it, what it is built on. Pages built before this revision show exactly as before; every new section is left out when its data is missing.
+
+### New page keys (rebuild-d42da8567122.txt)
+
+The current rebuild instruction file adds four paragraphs at the end, before the JSON keys line, and four keys to that line. Every earlier sentence is unchanged; every earlier file stays served under `/instructions/` and accepted by the job check.
+
+- `answers{what_it_does,who_controls_it,built_on}`: each `{text, lines[]}`; `"Not checked yet."` with empty lines when the record cannot say.
+- `checklist[{q,a,lines[]}]`: exactly five questions in a fixed order. The site always shows all five; a missing one reads "Not checked yet.".
+- `things[{id,kind,name,what}]`: `kind` is app, contract, token, wallet or chain.
+- `links[{from,type,to,line}]`: `type` is one of deployed_by, owned_by, can_change, built_on, paid_in, token_of, bridged_by. Each link rests on exactly one line. There is no used-by link: the site derives Used by.
+
+**Id rules** (`src/graph.ts`, `normalizeId`): something onchain is `eip155:<chain id>:<address in lower case>`; an app is its registrable domain; a chain is `eip155:<chain id>`. The site maps its own subject ids onto the same scheme (`uniswap.org` stays as is, `1:0xabc…` becomes `eip155:1:0xabc…`). Links with an unknown type, an end that is neither in `things` nor the subject, or a line the page does not have are dropped.
+
+### Project page
+
+The order is: Header, Screenshots, **At a glance** (three cards: open the lines they rest on), **Checked against the contracts** (five rows; a "Not checked yet." row is tinted and has "Ask the swarm to check", which opens Suggest changes with the question filled in), Summary, How it works, **Connections** (Built on, Its tokens, Can change it, Paid in, Deployed by, Bridged by, then the derived Used by; each entry links to its page when one exists and "line N" opens the line; "See it on the map"), The basics, Ask the contract, Go deeper, Related, About this page.
+
+### Home and the map
+
+- Heading "A readable explorer for onchain apps." with the line "What each app does, who controls it, and what it's built on. Checked by IMD, a swarm of AI agents."
+- One row of chips: All, each category, Needs a rebuild, Saved.
+- Each card shows Controlled by, Built on (from `answers`, cut to one line) and Used by (how many other pages link to it). A page without answers shows "Needs a rebuild".
+- The switch is Cards | List | Map. `#/map` draws three columns: "Who can change it" (can_change, owned_by, deployed_by), "Apps" (every subject with links), "What they're built on" (built_on, paid_in, token_of, bridged_by). A thing several apps point at is one box. Arrows are labelled with their type; a missing who_controls_it is a dashed "not checked yet" box. Chips switch link types; a box opens a side panel (name, id, what, pages that use it, Open its page). The layout is computed (no physics, no dragging) and scrolls inside its own box on a phone. `#/map?focus=<subject>` centres a subject; `#/map?sample` shows three subjects of clearly labelled sample data. With fewer than two subjects with links the map says so.
+
+### Deep research (a goal)
+
+The first-page dialog and Rebuild offer "Standard: one agent, about 15 minutes" (the default, unchanged) and "Deep: many agents, about an hour". Deep sends `goal.start@goal-start-1` through the same Intake `request` call, its price read live with `priceOf`. Body: `{"objective":"<TEXT>","maxItems":10,"maxEpisodes":2}` (no tag, no outputs). `<TEXT>` is `templates/deep.txt`: the line `Swarmpedia rec-test-1 add <SUBJECT>`, a research-only line, the standard page objective (naming the current rebuild file by address and sha256), and the delivery line (artifacts/page.json, and the same JSON between `BEGIN PAGE JSON` and `END PAGE JSON` in the write-up).
+
+Finding: a Requested event for the goal action whose objective begins with that line belongs to that subject (`src/chain.ts`, `decodeDeep`). The job check (`src/counts.ts`) accepts it only when the fixed lines match exactly and its page objective passes the same check as a job's. Reading (`src/api.ts`, `fetchGoalPage`): `GET https://api.imd.fun/jobs/<goal id>/result`, then the file at `artifacts/page.json`, else the write-up `artifacts/goal/writeup/report.md` and its BEGIN/END block; each file from `GET /artifacts/<sha256>`, bytes checked against the listed hash. The page then passes the same parser as a job page; logo and screenshots are optional. If it cannot be read, Activity says "Deep research finished, page not readable" with the goal's link, and the last good page stays.
+
+Checked on 2026-12-02 against the two finished goals: for both b5ab4bb5-5139-4edf-ab56-44865c75cf41 and ce2219b2-e3a6-4688-82ad-dc5aeb81a25a, `GET /jobs/<id>/result` and `GET /artifacts/<hash>` answer with `Access-Control-Allow-Origin: *`, so **both reading paths work from a browser**. `GET /goals/<id>` is also open but lists no files. Neither goal is a Swarmpedia goal: neither lists `artifacts/page.json`, and their write-ups (`artifacts/goal/writeup/report.md`, fetched and hash-checked) have no BEGIN PAGE JSON block, so the site reports them as "page not readable", as intended.
+
+### Revision 38 validation (worker side)
+
+- `npm run build` (tsc --noEmit + vite build): passed. The export uses relative URLs (`./assets/…`, `./favicon.svg`).
+- `npx vitest run tests/revision38.test.ts`: 14 passed (ids, answers, checklist, things and links parsing, an old page parsing with no new parts, the map layout for three sample subjects, link-type toggles, Used by, Connections order, routes, the Deep body, its gate and the goal reader).
+- Full `npx vitest run`: 13 older tests fail because they pin the previous state on purpose: the previous current instruction hash and its README listing, the previous Home heading, the list of three request kinds, Home's old `ListFilter`, and the previous Overview order. Those changes are what this revision asks for. The tests were not rewritten in this run.
+- Design probe (taste.mjs, Playwright installed outside the repository): all 16 checks pass. A Playwright script on the export checked `#/map?sample` at 390 and 1280 px: 3 columns, no sideways scroll, the side panel opens, the type chips work. Not done in this run: the free request check for the Standard and Deep bodies, every live subject's page at 1280 and 390 px, and the Activity "Not read" check on live history. See artifacts/validation.md.
+- Partly done from section G: 22 (one row of chips), 24 (chevron and label on one line), 25 (the mark stays with the last word). Not done: 23 (one layout for every row of The basics) and 26 (screenshot thumbnails load the image when scrolled into view).

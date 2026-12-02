@@ -352,7 +352,7 @@ export interface PageFetch {
   /** SHA-256 of the file's bytes: its artifact id at api.imd.fun/artifacts/<hash>. */
   hash?: string;
   jobId: string | null;
-  path: "api" | "ipfs";
+  path: "api" | "ipfs" | "goal";
 }
 
 /**
@@ -451,3 +451,61 @@ export async function fetchOracle(id: string, final: boolean): Promise<OracleRea
 }
 
 export const asHex = (s: string) => s as Hex;
+
+/* ---------- Deep research: reading a finished goal (revision 38) ---------- */
+
+/** The goal id a completion's uri names, when the Intake entry gave none. */
+export const goalIdOf = (c: Completion | undefined): string | null => /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i.exec(c?.uri ?? "")?.[0]?.toLowerCase() ?? null;
+
+export const PAGE_BEGIN = "BEGIN PAGE JSON";
+export const PAGE_END = "END PAGE JSON";
+/** The page JSON between a line BEGIN PAGE JSON and a line END PAGE JSON in a write-up (a code fence around it is allowed). */
+export function pageBlockOf(writeup: string): string | null {
+  const lines = writeup.split(/\r?\n/);
+  const b = lines.findIndex((l) => l.replace(/[`*#\s]/g, "") === PAGE_BEGIN.replace(/\s/g, ""));
+  if (b < 0) return null;
+  const e = lines.findIndex((l, i) => i > b && l.replace(/[`*#\s]/g, "") === PAGE_END.replace(/\s/g, ""));
+  if (e < 0) return null;
+  const body = lines.slice(b + 1, e).filter((l) => !/^\s*```/.test(l)).join("\n").trim();
+  return body.startsWith("{") ? body : null;
+}
+
+/** A goal result file: GET /jobs/:goalId/result lists every file with its path and SHA-256 (CORS open). */
+interface GoalFile extends ResultFile {
+  path?: string;
+}
+
+/**
+ * A finished goal's page: GET /jobs/<goal id>/result (CORS open, checked on 2026-12-02 against goals b5ab4bb5… and
+ * ce2219b2…), then the file at artifacts/page.json, else the write-up (artifacts/goal/writeup/report.md) and the JSON
+ * between BEGIN PAGE JSON and END PAGE JSON in it. Every file is read from GET /artifacts/<sha256> and its bytes
+ * checked against the listed hash. Throws when neither gives JSON.
+ */
+export async function fetchGoalPage(goalId: string | null, get: typeof fetch = fetch): Promise<PageFetch> {
+  if (!goalId) throw new Error("No goal id is known for this request");
+  const res = await get(`${API}/jobs/${goalId}/result`);
+  if (!res.ok) throw new Error(`the goal result answered ${res.status}`);
+  const result = (await res.json()) as { files?: GoalFile[] };
+  const files = result.files ?? [];
+  const page = files.find((f) => f.path === "artifacts/page.json") ?? files.find((f) => /(^|\/)page\.json$/.test(f.path ?? "") && !/\/items\//.test(f.path ?? ""));
+  if (page) {
+    const text = await fetchVerifiedWith(page, get);
+    JSON.parse(text);
+    return { text, hash: page.hash, jobId: goalId, path: "goal" };
+  }
+  const report = files.find((f) => f.path === "artifacts/goal/writeup/report.md") ?? files.find((f) => /writeup\/.*\.md$/.test(f.path ?? ""));
+  if (!report) throw new Error("The goal lists no page file and no write-up");
+  const block = pageBlockOf(await fetchVerifiedWith(report, get));
+  if (!block) throw new Error("The write-up has no BEGIN PAGE JSON block");
+  JSON.parse(block);
+  return { text: block, hash: await sha256Hex(new TextEncoder().encode(block).buffer as ArrayBuffer), jobId: goalId, path: "goal" };
+}
+
+async function fetchVerifiedWith(file: ResultFile, get: typeof fetch): Promise<string> {
+  if (!/^[0-9a-f]{64}$/.test(file.hash)) throw new Error("The listed hash is not 64 hex characters");
+  const res = await get(`${API}/artifacts/${file.hash}`);
+  if (!res.ok) throw new Error(`artifact answered ${res.status}`);
+  const bytes = await res.arrayBuffer();
+  if ((await sha256Hex(bytes)) !== file.hash) throw new Error("The downloaded bytes do not match the listed hash");
+  return new TextDecoder().decode(bytes);
+}

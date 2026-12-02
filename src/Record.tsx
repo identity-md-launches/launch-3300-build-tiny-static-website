@@ -43,6 +43,8 @@ import { firstPageStatus, INSTRUCTIONS_UNAVAILABLE, type PageJobs, isInstruction
 import type { Activity, ShotRef } from "./useActivity";
 import { fetchShot } from "./api";
 import { AskTheContract, GoDeeper, Gallery, HowItWorks, ProjectHeader } from "./Overview";
+import { AtAGlance, Checklist, Connections, withOwn } from "./Explorer";
+import { graphOf, graphPages } from "./model";
 import { OutdatedNote, ReaderNote, StillReading } from "./Home";
 import { ChangePanel, evidenceOf, Pencil, PendingTag, useSuggest, startAnswer } from "./Suggest";
 import { formatNumbers } from "./numbers";
@@ -1352,6 +1354,10 @@ export function OverviewTab({ m, ui, items, subjects, chainError = null, retryin
   // The same first-page status Home shows for this subject: in progress, refused, failed or no project found.
   const first: FirstPageStatus | null = !page && items !== null ? firstPageStatus(items) : null;
   const rejectedCard = !page && !!m.rejected && items !== null && !(latest && !error) && first?.kind !== "pending";
+  // Connections and Used by: every page's explorer data, with the page shown read from the page itself.
+  const own = page ? graphOf(page) : undefined;
+  const me = own ? { id: m.subject.id, name, ...own } : null;
+  const graph = withOwn(graphPages(subjects.map((s) => ({ id: s.id, name: s.name ?? s.id, graph: s.graph }))), me);
   return (
     <section className="tab ov-page" aria-labelledby="record-title">
       <ProjectHeader m={m} name={name} latest={latest} />
@@ -1442,6 +1448,8 @@ export function OverviewTab({ m, ui, items, subjects, chainError = null, retryin
       {(page || m.summary.length > 0) && (
         <div className="overview">
           {page && <Gallery m={m} latest={latest} name={name} />}
+          {page && <AtAGlance page={page} openLines={ui.openLines} />}
+          {page && <Checklist page={page} openLines={ui.openLines} subject={m.subject.id} />}
           <div className="summary-col">
             <Summary m={m} ui={ui} />
             {page && !m.summary.length && (
@@ -1451,6 +1459,7 @@ export function OverviewTab({ m, ui, items, subjects, chainError = null, retryin
             )}
           </div>
           {page && <HowItWorks m={m} openLines={ui.openLines} />}
+          {me && <Connections me={me} pages={graph} openLines={ui.openLines} />}
           <KeyFacts m={m} ui={ui} />
           {page && <AskTheContract m={m} />}
           {page && <GoDeeper m={m} openLines={ui.openLines} />}

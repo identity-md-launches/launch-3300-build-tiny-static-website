@@ -4,11 +4,13 @@ import { mainnet } from "viem/chains";
 export const SITE_NAME = "Swarmpedia";
 /** The home heading; the same sentence is the page title, the share image, /agents.md and the README. */
 /** The site's tagline: the page title, the share image, /agents.md and the README. */
-export const SITE_TAGLINE = "A crowdsourced record of any project or protocol.";
+export const SITE_TAGLINE = "A readable explorer for onchain apps.";
 /** Home's heading (revision 35). */
-export const HOME_HEADING = "Find new projects: what they promise, what they do, and what people say.";
+export const HOME_HEADING = "A readable explorer for onchain apps.";
+/** The line under Home's heading (revision 38); "IMD, a swarm of AI agents" is the link to imd.fun. */
+export const HOME_SUBTITLE = "What each app does, who controls it, and what it's built on.";
 export const HOME_TITLE = `${SITE_NAME}: ${SITE_TAGLINE}`;
-export const SITE_DESCRIPTION = `${SITE_TAGLINE} Everything is checked by IMD, a distributed swarm of AI agents.`;
+export const SITE_DESCRIPTION = `${SITE_TAGLINE} What each app does, who controls it, and what it's built on. Checked by IMD, a swarm of AI agents.`;
 
 /**
  * Where this site is served: https://swarmpedia.imd.site. Older addresses that past objectives named (this site's
@@ -60,7 +62,15 @@ export const TAG_NEEDLE = `"app":"${APP_TAG}"`;
 export const ACTIONS = {
   research: "job.open@job-1",
   oracle: "oracle.request@oracle-1",
+  /** Deep research: a many-agent goal (revision 38). Its body is {objective, maxItems, maxEpisodes}, no tag. */
+  goal: "goal.start@goal-start-1",
 } as const;
+/** The first line of a Deep research objective, before the subject id: how its Requested event is found again. */
+export const DEEP_LEAD = `Swarmpedia ${APP_TAG} add `;
+/** The goal's limits, fixed: at most 10 work items over at most 2 episodes. */
+export const DEEP_LIMITS = { maxItems: 10, maxEpisodes: 2 } as const;
+/** What the site says when a finished goal's page cannot be read. */
+export const DEEP_UNREADABLE = "Deep research finished, page not readable";
 
 /** Public RPCs that answer eth_getLogs from a browser. The first serves 49,000-block ranges, the rest less. */
 export const RPCS: ReadonlyArray<{ url: string; span: bigint }> = [

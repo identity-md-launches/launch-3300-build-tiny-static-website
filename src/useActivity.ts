@@ -1,3 +1,5 @@
+import { fetchGoalPage, goalIdOf } from "./api";
+import { DEEP_UNREADABLE } from "./config";
 /**
  * Every tagged request, followed to completion from the Intake's events and IMD's public read routes.
  *
@@ -47,7 +49,7 @@ export interface Activity {
   /** A completed page job's page.json, hash-checked and parsed. */
   page: Page | null;
   /** Where a page file was read: the job id and the route (api.imd.fun or an IPFS gateway). */
-  via: { jobId: string | null; path: "api" | "ipfs" } | null;
+  via: { jobId: string | null; path: "api" | "ipfs" | "goal" } | null;
   /**
    * Set when the result file says found: false: the job did not find one real project. Holds its notes. Such a
    * result is never shown as the page, never adds lines and never lists the subject on Home.
@@ -89,7 +91,9 @@ export interface Activity {
 export const isSourceJob = (r: TaggedRequest) => r.action === ACTIONS.research && r.kind === "source";
 export const isEditJob = (r: TaggedRequest) => r.action === ACTIONS.research && r.kind === "edit";
 export const isChangesJob = (r: TaggedRequest) => r.action === ACTIONS.research && r.kind === "changes";
-export const isPageJob = (r: TaggedRequest) => r.action === ACTIONS.research && r.kind === "add";
+export const isPageJob = (r: Pick<TaggedRequest, "action" | "kind">) => (r.action === ACTIONS.research && r.kind === "add") || isDeepGoal(r);
+/** A Deep research goal this site sent (src/requests/deep.ts): read like a page job. */
+export const isDeepGoal = (r: Pick<TaggedRequest, "action" | "kind">) => r.action === ACTIONS.goal && r.kind === "deep";
 /**
  * The result file the site reads from this request's finished job, from its request kind's own descriptors
  * (src/requests/); sources and edits, no longer sold, keep theirs. Null when no kind reads a file from it.
@@ -200,7 +204,7 @@ export async function follow(req: TaggedRequest, completion: Completion | undefi
   }
   if (hasFiles && withFiles && completion) {
     try {
-      const f = await fetchResearchPage(req, completion, jobId, name);
+      const f = isDeepGoal(req) ? await fetchGoalPage(jobId ?? goalIdOf(completion)) : await fetchResearchPage(req, completion, jobId, name);
       fileHash = f.hash ?? null;
       rejected = rejectionOf(f.text);
       if (rejected !== null) rejected ||= "The job found no single real project and gave no notes.";
@@ -229,7 +233,7 @@ export async function follow(req: TaggedRequest, completion: Completion | undefi
       } else if (name === "lines") sources = parseLines(f.text);
       jobId ??= f.jobId;
     } catch (e) {
-      sourcesError = e instanceof Error ? e.message : `The ${name} file could not be read`;
+      sourcesError = isDeepGoal(req) ? DEEP_UNREADABLE : e instanceof Error ? e.message : `The ${name} file could not be read`;
     }
   }
   const [time, ens, doneTime] = await Promise.all([timeOf(req), ensOf(req.payer), completion ? timeOf(completion) : Promise.resolve(null)]);

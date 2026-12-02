@@ -1,3 +1,4 @@
+import { contractId, isNotChecked, type GraphPage, type Link, type Thing } from "./graph";
 import { questionsOf, type QuestionState } from "./questions";
 /**
  * What the site shows for one subject, derived from Activity.
@@ -544,6 +545,9 @@ export interface SubjectSummary {
   category?: Category;
   app?: AppLink;
   shot?: CardShot;
+  /** Home's card rows and the map (src/graph.ts): present only for a page built with the explorer instructions. */
+  glance?: Glance;
+  graph?: DigestGraph;
   /** Result files (other than the page shown) that could not be read: its counts may be short. */
   incomplete?: number;
   /** Finished results that could not be read when none of its finished page jobs is read (unreadableCount). */
@@ -662,6 +666,8 @@ export interface Digest {
   category?: Category;
   app?: AppLink;
   shot?: CardShot;
+  glance?: Glance;
+  graph?: DigestGraph;
   /** Three lines of this record that state one fact, for Home's example; null when it has none. */
   example: Example | null;
   /** How many questions are open now (questionsOf: the page shown, less those a counted changes job closed): Home's Most open questions. Unknown in a digest of an older shape. */
@@ -680,12 +686,39 @@ export interface CardShot {
   req: string;
   slot: number;
 }
+/** Home's three card rows from page.answers: who controls it and what it is built on, as written ("Not checked yet." kept). */
+export interface Glance {
+  controlled?: string;
+  builtOn?: string;
+}
+/** What the map and Used by need of a page: its things, links and contracts as graph ids. */
+export interface DigestGraph {
+  things: Thing[];
+  links: Link[];
+  contracts: string[];
+  controlUnknown: boolean;
+}
+/** A page's graph part, or undefined when it gives no answers, things or links. */
+export function graphOf(page: Page): DigestGraph | undefined {
+  if (!page.links?.length && !page.answers) return undefined;
+  const contracts = page.contracts.map((c) => contractId(c.address, chainIdOf(c.chain))).filter((x): x is string => !!x);
+  return { things: page.things ?? [], links: page.links ?? [], contracts, controlUnknown: isNotChecked(page.answers?.who_controls_it?.text) };
+}
 /** The card fields of a page: category, app and the first listed screenshot whose slot the job declared. */
-export function cardOf(page: Page | null | undefined, latest: Pick<Activity, "req"> | undefined): Pick<SubjectSummary, "category" | "app" | "shot"> {
+export function cardOf(page: Page | null | undefined, latest: Pick<Activity, "req"> | undefined): Pick<SubjectSummary, "category" | "app" | "shot" | "glance" | "graph"> {
   if (!page) return {};
   const names = latest ? resultNamesOf(latest.req.kind) : [];
   const first = page.screenshots?.find((s) => names.includes(`shot-${s.slot}`));
-  return { ...(page.category ? { category: page.category } : {}), ...(page.app ? { app: page.app } : {}), ...(first && latest ? { shot: { req: latest.req.requestId, slot: first.slot } } : {}) };
+  const a = page.answers;
+  const glance: Glance | undefined = a ? { ...(a.who_controls_it ? { controlled: a.who_controls_it.text } : {}), ...(a.built_on ? { builtOn: a.built_on.text } : {}) } : undefined;
+  const graph = graphOf(page);
+  return {
+    ...(page.category ? { category: page.category } : {}),
+    ...(page.app ? { app: page.app } : {}),
+    ...(first && latest ? { shot: { req: latest.req.requestId, slot: first.slot } } : {}),
+    ...(glance ? { glance } : {}),
+    ...(graph ? { graph } : {}),
+  };
 }
 
 /** The completed page, sources, edit and changes results and panel answers of a subject, as one string: what a digest was taken from. */
@@ -888,6 +921,8 @@ export function subjectSummaries(items: Activity[], digests: Map<string, Digest>
       category: d.category,
       app: d.app,
       shot: d.shot,
+      ...(d.glance ? { glance: d.glance } : {}),
+      ...(d.graph ? { graph: d.graph } : {}),
       outdated: digestOutdated(d, list),
       incomplete: d.failedReads,
     };
@@ -1451,3 +1486,8 @@ export function pageJobsOf(all: Activity[] | null, cached = false): PageJobs {
 
 /** A subject's request whose result read has settled: read, not to be read, or failed (its lookup gave an error). */
 export const readSettled = (a: Activity) => a.filesRead !== false || !!a.notRead || !!a.sourcesError;
+
+/** The explorer pages the map and Used by read: every subject whose page gives a graph part. */
+export function graphPages(rows: Pick<SubjectSummary, "id" | "name" | "graph">[]): GraphPage[] {
+  return rows.filter((r) => r.graph).map((r) => ({ id: r.id, name: r.name, things: r.graph!.things, links: r.graph!.links, contracts: r.graph!.contracts, controlUnknown: r.graph!.controlUnknown }));
+}
