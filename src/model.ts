@@ -692,6 +692,8 @@ export interface CardShot {
   slot: number;
   /** Every listed slot the job declared, in order: a card tries the next when one cannot be read (revision 42). */
   slots?: number[];
+  /** The page's listed file and sha256 per slot, when it gives them (a goal page's images are read only then). */
+  files?: { slot: number; file: string; sha256: string }[];
 }
 /** Home's three card rows from page.answers: who controls it and what it is built on, as written ("Not checked yet." kept). */
 export interface Glance {
@@ -730,7 +732,7 @@ export function cardOf(page: Page | null | undefined, latest: Pick<Activity, "re
   return {
     ...(page.category ? { category: page.category } : {}),
     ...(page.app ? { app: page.app } : {}),
-    ...(first && latest ? { shot: { req: latest.req.requestId, slot: first.slot, ...(usable.length > 1 ? { slots: usable.map((s) => s.slot) } : {}) } } : {}),
+    ...(first && latest ? { shot: { req: latest.req.requestId, slot: first.slot, ...(usable.length > 1 ? { slots: usable.map((s) => s.slot) } : {}), ...(usable.some((s) => s.sha256) ? { files: usable.filter((s) => s.sha256).map((s) => ({ slot: s.slot, file: s.file, sha256: s.sha256! })) } : {}) } } : {}),
     ...(glance ? { glance } : {}),
     ...(graph ? { graph } : {}),
     ...(tokens.length ? { tokens } : {}),

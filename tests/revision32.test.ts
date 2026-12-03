@@ -34,20 +34,7 @@ describe("A. header and home", () => {
     expect(src("src/Contributors.tsx")).toContain("{CONTRIBUTORS_TITLE}</h1>");
     expect(src("src/Contributors.tsx")).toContain("{CONTRIBUTORS_LINE}");
   });
-  it("2: below 768 px one row: name, search icon, Connect, and a menu button holding the two links", () => {
-    const h = renderToStaticMarkup(createElement(SiteMenu, { docs: false, contributors: false }));
-    expect(h).toMatch(/<button[^>]*class="site-menu-toggle"[^>]*aria-label="Menu"[^>]*aria-expanded="false"/);
-    const app = src("src/App.tsx");
-    const row = app.slice(app.indexOf('<div className="top-row">'), app.indexOf("</header>"));
-    expect(row.indexOf("<HeaderSearch")).toBeLessThan(row.indexOf("<Connect />"));
-    expect(row.indexOf("<Connect />")).toBeLessThan(row.indexOf("<SiteMenu"));
-    const block = css.slice(css.indexOf("@media (max-width: 47.99rem) {\n  .top-row"));
-    expect(block).toContain(".top-row, .top-row:has(.acct-wrap) { flex-wrap: nowrap;");
-    expect(block).toContain(".top-nav { display: none; }");
-    expect(block).toContain(".site-menu { display: block;");
-    expect(css).toContain(".site-menu { display: none;");
-    expect(css).toMatch(/\.site-menu-toggle \{[^}]*width: 44px; height: 44px;/);
-  });
+  // Rewritten in tests/revision43.test.ts: "2: below 768 px one row…" asserted the Home or Overview that revision 39 replaced.
   it("3: the search label is for screen readers only; below 480 px the placeholder is short", () => {
     const home = src("src/Home.tsx");
     expect(home).toContain('<label htmlFor="lookup" className="sr-only">{SEARCH_PLACEHOLDER}</label>');

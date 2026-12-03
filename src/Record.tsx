@@ -1,4 +1,5 @@
 import { GoodToKnowSection, LatestActivity, PlainWords, ProductHeader, ShotRow, SideColumn, StatusMark, UnderTheHood } from "./ProductPage";
+import { AddrText } from "./AddrText";
 import { questionAnchor, type Question } from "./questions";
 import { SaveStar } from "./saved";
 
@@ -365,14 +366,14 @@ function QuestionItem({ q, m }: { q: Question; m: RecordModel }) {
   const narrowed = q.history?.at(-1);
   return (
     <li id={anchor} className={`question q-${q.state}`} tabIndex={-1}>
-      <span className="q-text" id={`${anchor}-t`}>{cleanQuestion(q.text)}</span>{" "}
+      <span className="q-text" id={`${anchor}-t`}><AddrText text={cleanQuestion(q.text)} /></span>{" "}
       {q.state === "open" ? (
         <>
           <AnswerLink q={q} m={m} describedBy={`${anchor}-t`} />
           {narrowed && (
             <span className="small q-state">
               {" "}
-              · Answered in part{narrowed.at ? ` ${qDate(narrowed.at)}` : ""}; first asked as “{cleanQuestion(q.history![0]!.text)}”
+              · Answered in part{narrowed.at ? ` ${qDate(narrowed.at)}` : ""}; first asked as “<AddrText text={cleanQuestion(q.history![0]!.text)} />”
               {narrowed.lines.length ? <> · {m.editRefs(narrowed.by, narrowed.lines, null).map((l, i) => <Fragment key={l.id}>{i > 0 && ", "}<a href={to(lineAnchor(l.id))}>{`line ${i + 1}`}</a></Fragment>)}</> : null}
             </span>
           )}

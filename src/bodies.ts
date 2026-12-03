@@ -524,13 +524,21 @@ export function deepBody(p: Prior, subject: SubjectRef, channels: ChannelTie[] =
  * A Deep objective read back: its subject and its page objective (line 3), or null when the fixed lines differ.
  * The page objective is then checked exactly like a job's.
  */
+/**
+ * The delivery lines a Deep objective may end with: the current one (templates/deep.txt, revision 42, which asks for
+ * the screenshots and the logo with their sha256) and the earlier one, which completed Deep requests on chain still
+ * carry. Both are read back; only the current one is sent.
+ */
+export const DEEP_DELIVERY_PREVIOUS =
+  "Deliver the page as artifacts/page.json, and paste the same JSON in full in the write-up between a line BEGIN PAGE JSON and a line END PAGE JSON. The logo and screenshots are optional.";
+export const DEEP_DELIVERY_LINES: readonly string[] = [DEEP_TEMPLATE.split("\n")[3]!, DEEP_DELIVERY_PREVIOUS];
 export function readDeepObjective(o: unknown): { subject: string; page: string } | null {
   if (typeof o !== "string") return null;
   const parts = o.split("\n");
   const t = DEEP_TEMPLATE.split("\n");
   if (parts.length !== t.length || !parts[0]!.startsWith(DEEP_LEAD)) return null;
   const subject = parts[0]!.slice(DEEP_LEAD.length);
-  if (!subject || /\s/.test(subject) || parts[1] !== t[1] || parts[3] !== t[3]) return null;
+  if (!subject || /\s/.test(subject) || parts[1] !== t[1] || !DEEP_DELIVERY_LINES.includes(parts[3]!)) return null;
   return { subject, page: parts[2]! };
 }
 

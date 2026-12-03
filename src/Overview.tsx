@@ -5,7 +5,7 @@
  */
 import { withAddresses } from "./AddrText";
 import { Fragment, useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { fetchShot, type ShotRead } from "./api";
+import { fetchShot, registerPageMedia, type ShotRead } from "./api";
 import { askContract, recordedOf, sameValue, type AskAnswer } from "./ask";
 import { KindIcon } from "./KindIcon";
 import { evidenceOf, RestsOn } from "./Suggest";
@@ -66,6 +66,8 @@ const safeUrl = (u: string) => (/^https?:\/\//i.test(u) ? u : "");
 /** The screenshots the page lists whose slot the job declared as an output, in the page's order. */
 export function listedShots(page: RecordModel["page"], latest: Pick<Activity, "req"> | undefined): Screenshot[] {
   if (!page?.screenshots?.length || !latest) return [];
+  // The page's own paths and hashes: a goal result's screenshot is read only when they match (src/api.ts).
+  registerPageMedia(latest.req.requestId, page);
   const names = resultNamesOf(latest.req.kind);
   return page.screenshots.filter((s) => names.includes(`shot-${s.slot}`));
 }

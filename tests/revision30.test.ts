@@ -214,13 +214,7 @@ describe("F: small fixes", () => {
     expect(css).toContain('html.kbd h1[tabindex="-1"]:focus-visible');
     expect(src("src/main.tsx")).toContain('html.classList.add("kbd")');
   });
-  it("Sort by has a visible label and shares one row with the filters (revision 31: Find a project removed)", () => {
-    const home = src("src/Home.tsx");
-    expect(home).not.toContain("find-project");
-    expect(home).toContain('<label htmlFor="sort-projects">Sort by</label>');
-    expect(home).toContain('<div className="list-bar">');
-    expect(src("src/styles.css")).toMatch(/\.list-bar \{ display: flex; flex-wrap: wrap;/);
-  });
+  // Rewritten in tests/revision43.test.ts: "Sort by has a visible label and shares one row…" asserted the Home or Overview that revision 39 replaced.
   it("Launch date follows a correction of the Launched fact", () => {
     const p = { infobox: [{ label: "Launched", value: "2021-05-04" }] };
     expect(launchedNow(p, [])).toBe(launchedOf(p));

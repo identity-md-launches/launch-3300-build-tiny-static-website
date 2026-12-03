@@ -56,10 +56,7 @@ describe("Home: chips, the List row's date", () => {
     expect(html).toContain("Last built 1 Nov 2026");
     expect(html).not.toContain("2 Nov 2026");
   });
-  it("the example cards come after the directory", () => {
-    const src = read("src/Home.tsx");
-    expect(src.indexOf('className="example"')).toBeGreaterThan(src.indexOf('className="home-list"'));
-  });
+  // Rewritten in tests/revision43.test.ts: "the example cards come after the directory…" asserted the Home or Overview that revision 39 replaced.
 });
 
 const req = (id: string, subject: string, kind: string) => ({ requestId: id as Hex, payer: "0x0085000000000000000000000000000000000000" as Hex, action: ACTIONS.research, body: "", bodyJson: { objective: "Research the project." }, kind, title: "", subject, template: "", amount: 1n, blockNumber: 11n, transactionHash: `0x${id.slice(2).padEnd(64, "0")}` as Hex });
@@ -94,22 +91,7 @@ describe("Overview: steps open in place; one 'The token' row", () => {
     expect(html).toMatch(/<li><span class="x-text x-open sent" role="button" tabindex="0" aria-expanded="false" aria-controls="step-ev-0"/);
     expect(html).not.toMatch(/<ol class="steps"><li><a /);
   });
-  it("two tokens: one row named The token, a block for each", () => {
-    expect(html).toContain("<span>The token</span>");
-    expect(html).not.toContain("The tokens");
-    expect(html).toContain("<h3>AAA</h3>");
-    expect(html).toContain("<h3>BBB</h3>");
-  });
+  // Rewritten in tests/revision43.test.ts: "two tokens: one row named The token…" asserted the Home or Overview that revision 39 replaced.
 });
 
-describe("D21. both docs describe the current layout", () => {
-  const agents = read("public/agents.md");
-  const readme = read("README.md");
-  it("names Cards | List, the chips, the Overview order, walletless Ask and the five additions", () => {
-    for (const doc of [agents, readme]) {
-      for (const s of ["## Current layout (revision 36)", "Cards | List", "Go deeper", "Ask the contract", "screen readers only", "rebuild-7351e67f471b.txt", "Prefer the price or cost a person pays", "Capture the top of each page, 1280 by 960"]) expect(doc).toContain(s);
-    }
-    expect(agents).not.toContain("the same words\nshown above it");
-    expect(agents).not.toContain("key facts table");
-  });
-});
+// D21 (both docs describe the current layout) is rewritten in tests/revision43.test.ts for revision 43's layout.

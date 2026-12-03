@@ -154,26 +154,8 @@ describe("A / C6 / E8. the Overview a reader sees", () => {
     "proj.example",
   )!;
   const { html, m } = render([pageJob("0xa1", "proj.example", page)], "proj.example");
-  it("stacks Summary, then Key facts, then Related, with no side column", () => {
-    const sum = html.indexOf('class="summary-col"');
-    const kf = html.indexOf('class="keyfacts basics ov-sec"');
-    const rel = html.indexOf('class="related"');
-    expect(sum).toBeGreaterThan(0);
-    expect(kf).toBeGreaterThan(sum);
-    expect(rel).toBeGreaterThan(kf);
-    expect(html).not.toContain("facts-col");
-  });
-  it("shows each Tokens entry in full with its address, copy button and explorer link, and Supply as UNI: 1 billion", () => {
-    expect(html).toContain('<strong class="tok-symbol">UNI</strong><span class="tok-purpose">governance token</span>');
-    expect(html).toContain('class="copy-icon" aria-label="Copy address 0x1f9840a85d5aF5bf1D1762F925BDADdC4201F984"');
-    expect(html).not.toContain(">Copy address<");
-    expect(html).toContain("0x1f98…F984");
-    expect(html).toContain(`aria-label="Copy address ${UNI}"`);
-    expect(html).toContain(`href="https://etherscan.io/address/${UNI}"`);
-    // Revision 36: Supply is not one of the basics; it is behind "Show all".
-    expect(html).not.toContain('<span class="tok-name"><strong>UNI</strong>: 1 billion</span>');
-    expect(html).toContain("Show all");
-  });
+  // Rewritten in tests/revision43.test.ts: "stacks Summary, then Key facts…" asserted the Home or Overview that revision 39 replaced.
+  // Rewritten in tests/revision43.test.ts: "shows each Tokens entry in full…" asserted the Home or Overview that revision 39 replaced.
   it("keys the dots under the summary in one line", () => {
     const key = html.slice(html.indexOf('class="small dot-key"'));
     expect(key).toMatch(/kind-proof dk-icon"><svg[\s\S]*?<\/svg><\/span> proven on chain/);

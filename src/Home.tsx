@@ -500,7 +500,7 @@ export function Home({ items, error, loading, retrying, cached, digests, logos, 
   const [view, setView] = useState<ListView>("all");
   const onlyStale = view === "stale";
   const saved = useSaved();
-  const [sort, setSortState] = useState<SortKey>(() => (typeof location === "undefined" ? "changed" : sortFromHash(location.hash)));
+  const [sort, setSortState] = useState<SortKey>(() => (typeof location === "undefined" ? "built" : sortFromHash(location.hash)));
   const setSort = (k: SortKey) => {
     setSortState(k);
     setLimit(PAGE_ROWS);

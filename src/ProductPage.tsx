@@ -23,7 +23,7 @@ import { countLines } from "./settle";
 import { chainIdOf } from "./subject";
 import { startCheck, useSuggest } from "./Suggest";
 import type { Activity } from "./useActivity";
-import { publicClient } from "./reads";
+import { ensNames } from "./ensBudget";
 
 /* ---------- small shared pieces ---------- */
 
@@ -68,7 +68,7 @@ export function ProductHeader({ m, name, latest }: { m: RecordModel; name: strin
       <SubjectLogo name={name} logo={latest?.logo} size={64} />
       <div className="pp-head-text">
         <h1 id="record-title" tabIndex={-1}>{name}</h1>
-        <p className="pp-one">{page?.oneLine || `Public sources and checks for ${m.subject.id}.`}</p>
+        <p className="pp-one"><AddrText text={page?.oneLine || `Public sources and checks for ${m.subject.id}.`} /></p>
         {(page?.category || chains.length > 0) && (
           <p className="chips">
             <CategoryChip category={page?.category} />
@@ -267,7 +267,7 @@ export function GoodToKnowSection({ m, page, openLines }: { m: RecordModel; page
 
 /* ---------- 11a. Latest activity ---------- */
 
-type ActState = { st: "reading" } | { st: "error"; why: string } | { st: "done"; rows: ActivityRow[]; names: Map<string, string>; reachedStart: boolean; error: string | null; failed: { chainId: number; error: string | null }[] };
+type ActState = { st: "reading" } | { st: "error"; why: string } | { st: "done"; rows: ActivityRow[]; names: Map<string, string>; reachedStart: boolean; error: string | null; failed: { chainId: number; error: string | null }[]; unread: number[] };
 
 export function LatestActivity({ page }: { page: Page }) {
   const entries = page.activity ?? [];
@@ -282,19 +282,9 @@ export function LatestActivity({ page }: { page: Page }) {
       const main = page.contracts.find((c) => c.main && c.status !== "test" && c.status !== "past");
       const r = await scanActivity(entries, page.startBlock ?? null, undefined, main ? chainIdOf(main.chain) : null);
       const rows = r.rows;
-      const names = new Map<string, string>();
-      // ENS names use what is left of the 20 requests: never more than 20 in all.
-      await Promise.all(
-        addressesIn(rows).slice(0, Math.max(0, ACTIVITY_MAX_REQUESTS - r.requests)).map(async (a) => {
-          try {
-            const n = await publicClient.getEnsName({ address: a as `0x${string}` });
-            if (n) names.set(a, n);
-          } catch {
-            /* short address */
-          }
-        }),
-      );
-      if (live) setState({ st: "done", rows, names, reachedStart: r.reachedStart, error: r.error, failed: r.chains.filter((c) => c.error) });
+      // ENS names use what is left of the 20 requests, every POST counted (src/ensBudget.ts): never more than 20 in all.
+      const names = await ensNames(addressesIn(rows), { left: Math.max(0, ACTIVITY_MAX_REQUESTS - r.requests), sent: 0 });
+      if (live) setState({ st: "done", rows, names, reachedStart: r.reachedStart, error: r.error, failed: r.chains.filter((c) => c.error && !c.unread), unread: r.chains.filter((c) => c.unread).map((c) => c.chainId) });
     })().catch((e: unknown) => live && setState({ st: "error", why: e instanceof Error ? e.message : String(e) }));
     return () => {
       live = false;
@@ -316,14 +306,14 @@ export function LatestActivity({ page }: { page: Page }) {
             </button>
           </p>
         ) : !state.rows.length ? (
-          <p className="quiet">No use found in the newest blocks read{state.reachedStart ? ", back to the block the contract was deployed in" : ""}.</p>
+          <p className="quiet">No use found in the newest blocks read{state.reachedStart ? ", back to the block the contract was deployed in" : ""}{state.failed.length ? `; not read: ${state.failed.map((c) => chainNameOf(c.chainId)).join(", ")}` : ""}.</p>
         ) : (
           <ul className="act-rows">
             {state.rows.map((r) => {
               const u = txUrl(r.chainId, r.tx);
               return (
                 <li key={r.key} className="act-row">
-                  <span className="act-text"><AddrText text={fillText(r.entry.text, r.args, state.names)} /></span>
+                  <span className="act-text"><AddrText text={fillText(r.entry.text, r.args, state.names, true)} /></span>
                   <span className="act-meta">
                     {r.time ? agoText(r.time) : `${chainNameOf(r.chainId)}, block ${r.block.toLocaleString("en-US")}`}
                     {u && (
@@ -339,6 +329,14 @@ export function LatestActivity({ page }: { page: Page }) {
               );
             })}
           </ul>
+        )}
+        {state.st === "done" && state.unread.length > 0 && (
+          <p className="quiet act-unread">
+            Not read within the 20 requests: {state.unread.map(chainNameOf).join(", ")}.{" "}
+            <button type="button" className="btn btn-small" onClick={() => setRound((n) => n + 1)}>
+              Try again
+            </button>
+          </p>
         )}
         {state.st === "done" && state.rows.length > 0 && state.error && (
           <p className="error">

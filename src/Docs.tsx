@@ -119,8 +119,8 @@ export function Docs({ quote, example = { ...EXAMPLE_FALLBACK, from: null, name:
             <p>Who said a line never changes. What changes is whether another line confirms, contradicts or supersedes it.</p>
           </Section>
           <Section title="Reading a page">
-            <p>A research job reads the sources and writes the lines. Then it writes the summary and key facts from those lines. Each summary sentence ends with the icon of each kind of line it rests on; press it to open those lines in Record.</p>
-            <p>Key facts marked "test network" or "past" are listed after the live ones. "Not known yet" lists what the sources did not answer.</p>
+            <p>On Home, look up an app or browse Apps as cards, a table or a map. Open Overview to see what the app does, who's in charge and what it's built on. Open Under the hood for contracts and evidence, or Record for individual lines.</p>
+            <p>A research job reads the sources and writes the lines, then the plain-words answers from those lines. Each answer under In plain words opens the lines it rests on. "Not known yet" in Record lists what the sources did not answer.</p>
           </Section>
           <Section title="Adding and correcting">
             <p>On Contribute, write what is wrong or missing in your own words, and add links if you have them. The pencil on a line, key fact or summary sentence opens the same form about that item. Your notes wait in the tray at the bottom of the page, and several notes go as one request.</p>

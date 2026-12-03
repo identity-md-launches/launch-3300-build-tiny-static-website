@@ -196,6 +196,25 @@ interface RawLog {
 
 const isRangeError = (msg: string) => /range|too many|limit|exceed|10000|block/i.test(msg);
 
+/** At most this many POSTs for one call, endpoint fallbacks included. */
+export const ACTIVITY_CALL_POSTS = 3;
+
+interface ChainScan {
+  chainId: number;
+  bySel: Map<string, { e: ActivityEvent; abi: AbiEvent }[]>;
+  addresses: string[];
+  head: number;
+  to: number;
+  floor: number;
+  span: number;
+  maxSpan: number;
+  reached: boolean;
+  done: boolean;
+  read: boolean;
+  err: string | null;
+  unread: boolean;
+}
+
 /** Rough block times for ordering a row whose block time could not be read (never shown as a time). */
 const blockMs = (chainId: number) => (chainId === 1 ? 12_000 : 2_000);
 
@@ -215,25 +234,30 @@ export async function scanActivity(
   startBlock: number | null,
   rpc: Rpc = publicRpc,
   mainChain: number | null = null,
-): Promise<{ rows: ActivityRow[]; requests: number; reachedStart: boolean; error: string | null; chains: { chainId: number; error: string | null }[] }> {
+): Promise<{ rows: ActivityRow[]; requests: number; reachedStart: boolean; error: string | null; chains: { chainId: number; error: string | null; unread?: boolean }[] }> {
   const budget: LogBudget = { left: ACTIVITY_MAX_REQUESTS, sent: 0 };
-  /** One call, charged once even when a custom rpc does not charge the budget itself. */
-  const call = async (chainId: number, method: string, params: unknown[]) => {
-    const before = budget.sent;
-    if (budget.left <= 0) throw new BudgetSpent();
+  /**
+   * One call. It may spend at most `budget.left - keep` POSTs (and at most ACTIVITY_CALL_POSTS, so one endpoint
+   * fallback chain cannot use the others' share): the POSTs kept back are other chains' reserved first reads. Every
+   * POST, fallbacks included, is charged; a custom rpc that charges nothing is charged one.
+   */
+  const call = async (chainId: number, method: string, params: unknown[], keep = 0) => {
+    const sub: LogBudget = { left: Math.min(ACTIVITY_CALL_POSTS, budget.left - keep), sent: 0 };
+    if (sub.left <= 0) throw new BudgetSpent();
     try {
-      return await rpc(chainId, method, params, budget);
+      return await rpc(chainId, method, params, sub);
     } finally {
-      if (budget.sent === before) {
-        budget.left--;
-        budget.sent++;
-      }
+      const spent = Math.max(1, sub.sent);
+      budget.left -= spent;
+      budget.sent += spent;
     }
   };
   const chainIds = [...new Set(entries.map((e) => e.chainId))];
   const home = mainChain === null ? chainIds[0] : chainIds.includes(mainChain) ? mainChain : null;
-  const chains = await Promise.all(
-    chainIds.map(async (chainId) => {
+  // Heads one chain at a time: each keeps back one POST for every chain whose head is still unread and one for every
+  // chain's first eth_getLogs, so a fallback on one chain never takes another chain's first read.
+  const chains: ChainScan[] = [];
+  for (const [i, chainId] of chainIds.entries()) chains.push(await (async (): Promise<ChainScan> => {
       const mine = entries.filter((e) => e.chainId === chainId);
       const bySel = new Map<string, { e: ActivityEvent; abi: AbiEvent }[]>();
       for (const e of mine) {
@@ -243,10 +267,12 @@ export async function scanActivity(
       }
       let latest = 0;
       let err: string | null = null;
+      let headRead = true;
       try {
-        latest = Number(BigInt((await call(chainId, "eth_blockNumber", [])) as string));
+        latest = Number(BigInt((await call(chainId, "eth_blockNumber", [], chainIds.length - 1 - i + chainIds.length)) as string));
       } catch (e) {
         err = e instanceof Error ? e.message : String(e);
+        if (e instanceof BudgetSpent) headRead = false;
       }
       const floor = chainId === home ? Math.min(latest, Math.max(0, startBlock ?? 0)) : 0;
       return {
@@ -266,25 +292,35 @@ export async function scanActivity(
         read: false,
         /** The last read's error, cleared by a later read that worked. */
         err,
+        /** Its logs were never asked for: the 20 requests ran out first. */
+        unread: !headRead,
       };
-    }),
-  );
+    })());
   const rows: ActivityRow[] = [];
   const times = new Map<string, number>();
-  /** POSTs kept back for the block times: one per chain still able to hold rows. */
-  const reserve = () => chains.filter((c) => !c.err || rows.some((r) => r.chainId === c.chainId)).length;
-  /** POSTs kept back so every chain not read yet still gets its first chunk. */
-  const unread = (self: (typeof chains)[number]) => chains.filter((c) => c !== self && !c.read && !c.done).length;
-  const canSpend = (c: (typeof chains)[number]) => budget.left > reserve() + unread(c);
-  const readChunk = async (c: (typeof chains)[number]) => {
+  /**
+   * POSTs kept back for the block times: one per chain still able to hold rows. Block times are optional, so nothing
+   * is kept for them until every chain has had its first eth_getLogs.
+   */
+  const reserve = () => (chains.some((c) => !c.read && !c.done) ? 0 : chains.filter((c) => rows.some((r) => r.chainId === c.chainId)).length);
+  /** POSTs kept back so every chain not read yet still gets its first eth_getLogs. */
+  const unread = (self: ChainScan) => chains.filter((c) => c !== self && !c.read && !c.done).length;
+  const keepFor = (c: ChainScan) => reserve() + unread(c);
+  const readChunk = async (c: ChainScan) => {
     for (;;) {
-      if (!canSpend(c)) return false;
+      if (budget.left <= keepFor(c)) {
+        if (!c.read && !c.done) c.unread = true;
+        return false;
+      }
       const from = Math.max(c.floor, c.to - c.span + 1);
       let logs: RawLog[];
       try {
-        logs = ((await call(c.chainId, "eth_getLogs", [{ address: c.addresses, topics: [[...c.bySel.keys()]], fromBlock: hex(from), toBlock: hex(c.to) }])) as RawLog[]) ?? [];
+        logs = ((await call(c.chainId, "eth_getLogs", [{ address: c.addresses, topics: [[...c.bySel.keys()]], fromBlock: hex(from), toBlock: hex(c.to) }], keepFor(c))) as RawLog[]) ?? [];
       } catch (e) {
-        if (e instanceof BudgetSpent) return false;
+        if (e instanceof BudgetSpent) {
+          if (!c.read && !c.done) c.unread = true;
+          return false;
+        }
         const msg = e instanceof Error ? e.message : String(e);
         c.err = msg;
         if (c.span > 50 && isRangeError(msg)) {
@@ -297,6 +333,7 @@ export async function scanActivity(
         return true;
       }
       c.read = true;
+      c.unread = false;
       c.err = null;
       let found = 0;
       for (const l of logs) {
@@ -383,7 +420,7 @@ export async function scanActivity(
   const error = chains.find((c) => c.err)?.err ?? null;
   if (!timed.length && error) throw new Error(error);
   const main = home === null ? undefined : chains.find((c) => c.chainId === home);
-  return { rows: timed, requests: budget.sent, reachedStart: startBlock !== null && !!main?.reached, error, chains: chains.map((c) => ({ chainId: c.chainId, error: c.err })) };
+  return { rows: timed, requests: budget.sent, reachedStart: startBlock !== null && !!main?.reached, error, chains: chains.map((c) => ({ chainId: c.chainId, error: c.err, unread: c.unread })) };
 }
 
 /** Block times for the rows in one batched POST per chain (failures leave the time out; the rows stay). */
@@ -424,17 +461,21 @@ export const wordCount = (t: string) => t.trim().split(/\s+/).filter(Boolean).le
 export const shortAddress = (a: string) => (/^0x[0-9a-fA-F]{40}$/.test(a) ? `${a.slice(0, 6)}…${a.slice(-4)}` : a);
 
 /** A decoded value as words: an address by its ENS name or short form, a big number with separators, bytes shortened. */
-export function holeText(v: unknown, names: Map<string, string>): string {
-  if (typeof v === "string" && /^0x[0-9a-fA-F]{40}$/.test(v)) return names.get(v.toLowerCase()) ?? shortAddress(v);
+export function holeText(v: unknown, names: Map<string, string>, keepFull = false): string {
+  if (typeof v === "string" && /^0x[0-9a-fA-F]{40}$/.test(v)) return names.get(v.toLowerCase()) ?? (keepFull ? v : shortAddress(v));
   if (typeof v === "bigint") return v.toLocaleString("en-US");
   if (typeof v === "string" && /^0x[0-9a-fA-F]{41,}$/.test(v)) return `${v.slice(0, 10)}…`;
   if (typeof v === "boolean") return v ? "yes" : "no";
-  if (Array.isArray(v)) return v.map((x) => holeText(x, names)).join(", ");
+  if (Array.isArray(v)) return v.map((x) => holeText(x, names, keepFull)).join(", ");
   return String(v ?? "");
 }
 
-/** The sentence with its holes filled. */
-export const fillText = (text: string, args: Record<string, unknown>, names: Map<string, string>) => text.replace(/\{(\w+)\}/g, (_, k: string) => holeText(args[k], names));
+/**
+ * The sentence with its holes filled. keepFull leaves an unnamed address whole, so the renderer (AddrText) can show
+ * it in the address rule's short monospace form with the full address as its tooltip.
+ */
+export const fillText = (text: string, args: Record<string, unknown>, names: Map<string, string>, keepFull = false) =>
+  text.replace(/\{(\w+)\}/g, (_, k: string) => holeText(args[k], names, keepFull));
 
 /** Addresses among the rows' values (for ENS names), each once, at most 20. */
 export const addressesIn = (rows: ActivityRow[]): string[] =>

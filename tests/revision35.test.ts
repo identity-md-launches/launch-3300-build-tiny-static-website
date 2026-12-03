@@ -47,11 +47,5 @@ describe("12c82aab: the Summary keeps its place when the screenshot arrives", ()
     expect(strip(pending)).toBe(strip(loaded));
     expect(pending).toContain(">imd.fun</a>");
   });
-  it("the frame is fixed at 16:9, at most 480px, and the image fits whole inside it", () => {
-    const css = read("src/styles.css");
-    const at = (sel: string) => css.slice(css.indexOf(sel), css.indexOf("}", css.indexOf(sel)));
-    expect(at(".shot-frame {")).toContain("position: relative; box-sizing: border-box; width: 100%; aspect-ratio: 16 / 9; max-height: 480px;");
-    expect(at(".shot-frame img {")).toContain("position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: contain;");
-    expect(css).not.toContain(".shot-wait");
-  });
+  // Rewritten in tests/revision43.test.ts: "the frame is fixed at 16:9…" asserted the Home or Overview that revision 39 replaced.
 });

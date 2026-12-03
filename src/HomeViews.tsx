@@ -5,7 +5,7 @@
  */
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { CardRows } from "./Explorer";
-import { fetchLogoByHash, fetchShot } from "./api";
+import { fetchLogoByHash, fetchShot, registerPageMedia } from "./api";
 import type { Digest } from "./model";
 import { kvSet } from "./store";
 import type { LogoEntry } from "./digest";
@@ -127,11 +127,13 @@ function useCardShot(s: SubjectSummary, items: Activity[] | null): string | null
   const slots = s.shot ? (s.shot.slots?.length ? s.shot.slots : [s.shot.slot]) : [];
   const key = s.shot ? `${s.shot.req}:${slots.join(",")}` : "";
   const a = key ? items?.find((x) => x.req.requestId === s.shot!.req) : undefined;
-  const ready = !!a?.completion;
+  // The result is read through its job id: wait for it, and read again when it arrives (revision 43).
+  const jobId = a?.via?.jobId ?? a?.jobId ?? null;
+  const ready = !!a?.completion && !!jobId;
   useEffect(() => {
-    if (!key || !a?.completion) return;
+    if (!key || !a?.completion || !jobId) return;
     let live = true;
-    const jobId = a.via?.jobId ?? a.jobId ?? null;
+    if (s.shot?.files?.length) registerPageMedia(s.shot.req, { screenshots: s.shot.files });
     (async () => {
       for (const slot of slots) {
         try {
@@ -147,7 +149,7 @@ function useCardShot(s: SubjectSummary, items: Activity[] | null): string | null
       live = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, ready]);
+  }, [key, ready, jobId]);
   return url.key === key ? url.url : null;
 }
 

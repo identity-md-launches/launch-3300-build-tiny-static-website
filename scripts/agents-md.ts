@@ -109,9 +109,9 @@ ${fence(currentOpening)}
 \`the project whose main contract is <address> on chain <id>\` without a domain, such as
 \`${describeSubject(EXAMPLE_REF)}\`. A job with the current instruction file and that description is not read.
 
-## Current layout (revision 41)
+## Current layout (revision 43)
 
-The design pass of revision 39 with the review fixes of revisions 40 and 41. Inter in one scale, white cards with a
+The design pass of revision 39 with the review fixes of revisions 40 to 43. Inter in one scale, white cards with a
 1px line and 16 pixel corners, every button 44 pixels tall with one filled button per screen, one table style, and
 every status a small mark whose words are its tooltip. A section with no data is left out, so a page built before
 these keys existed still shows cleanly.
@@ -131,7 +131,8 @@ Then the one Look it up bar, which searches and adds. Then, using the whole 1180
   the three most recently added or rebuilt apps, and Apps holds the rest. No app appears twice on Home.
 - **What apps here are built on**: one small card per thing at least two pages point at with built_on or paid_in, with
   its kind chip and "N apps here". A card filters Apps to those apps.
-- **Apps**: the sort, a **Cards | Table | Map** switch (Cards by default, the choice remembered in this browser; Map
+- **Apps**: the sort (default **Recently built**: the shown page's build time, so a correction never lifts an older
+  page; Recently changed, Newest added and the others stay selectable), a **Cards | Table | Map** switch (Cards by default, the choice remembered in this browser; Map
   opens \`#/map\`), the category chips and the Saved and Needs a rebuild filters, then the apps, most recently added or
   rebuilt first. A card has one fixed 16 by 10 picture box (the first readable screenshot, cropped from the top, or
   the logo on a tinted tile), logo and name, the category chip with "New" or a quiet "Needs a rebuild" chip beside it,
@@ -157,8 +158,9 @@ sits under the header. Top to bottom:
    heading, the answer under it, one neutral grey icon, and the green check only for an entry whose tone is good.
 6. **Latest activity**, only with activity: the ten newest uses across every listed chain, read live with
    \`eth_getLogs\` on public RPCs with no wallet, in at most 20 requests in all (block heights, log reads, block times
-   in one batch per chain and ENS names included). Every chain gets its newest chunk read first; a chain that fails
-   is named and the others still show. A use whose block time cannot be read is kept and shown with its chain and
+   in one batch per chain and ENS names included, every endpoint fallback and ENS POST counted). Every chain's head
+   and first \`eth_getLogs\` are reserved before any chain reads further back or reads block times; a chain that
+   fails, or that the 20 requests could not reach, is named and the others still show. A use whose block time cannot be read is kept and shown with its chain and
    block instead of a time. Every row links to its transaction when the chain's explorer is known.
 7. **Under the hood**: fold-out rows, closed by default. Each row is one button with the title (in the main text
    colour), a short summary and the chevron at the far right, on one line: Contracts (count), Tokens, Connections, How
@@ -169,7 +171,7 @@ Addresses inside any sentence show in monospace at 13 pixels, shortened as 0x123
 tooltip; a shortened address never wraps. The Record tab's tables scroll sideways inside their own box; the page
 never scrolls sideways.
 
-**Map** (\`#/map\`): the link-type filters are 44 pixel outlined controls; a type that is off is struck through.
+**Map** (\`#/map\`): drawn as soon as one page has links; the link-type filters are 44 pixel outlined controls; a type that is off is struck through.
 
 **Instruction changes (revision 35).** The current files are \`rebuild-7351e67f471b.txt\` and
 \`changes-d73d152f1764.txt\` (\`src/instructions.json\`). Every earlier file stays served and accepted. The rebuild file

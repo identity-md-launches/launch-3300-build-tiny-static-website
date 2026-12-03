@@ -11,7 +11,8 @@ const lines = new Set(["L1", "L2"]);
 const T = "eip155:1:0x00000000000c2e074ec69a0dfb2997ba6c7d2e1e";
 
 describe("revision 39: instructions", () => {
-  const cur = readFileSync(`public/instructions/${manifest.rebuild.file}`, "utf8");
+  // Revision 39's own file (revision 43's rebuild-56dbc22743c3.txt adds the short answers; tests/revision43.test.ts).
+  const cur = readFileSync("public/instructions/rebuild-a6b7859dafbf.txt", "utf8");
   const prev = readFileSync("public/instructions/rebuild-d42da8567122.txt", "utf8");
   it("keeps every earlier sentence and adds the two rules before the JSON keys line", () => {
     const body = (t: string) => t.slice(0, t.indexOf("JSON keys: "));
@@ -19,7 +20,7 @@ describe("revision 39: instructions", () => {
     expect(cur).toContain("Write good_to_know: three to five short sentences a friend would want to hear before using the app");
     expect(cur).toContain("Also write start_block: the block the main contract was deployed in.");
     expect(cur).toContain("good_to_know[{text,tone,lines[]}], activity[{contract,event,text,line}], start_block");
-    expect(manifest.rebuild.file).toBe("rebuild-a6b7859dafbf.txt");
+    expect(manifest.rebuild.file).toBe("rebuild-56dbc22743c3.txt"); // revision 43
   });
   it("Home and header wording", () => {
     expect(HOME_HEADING).toBe("See what an onchain app really does before you use it.");
@@ -85,8 +86,9 @@ describe("revision 39: activity", () => {
     expect(r.rows).toEqual([]);
     calls = 0;
     const r2 = await scanActivity([e], null, rpc);
+    // Revision 43: the head is one of the 20; nothing is kept back for block times when no row was found.
     expect(r2.requests).toBe(20);
-    expect(calls).toBe(20);
+    expect(calls).toBe(19);
   });
 });
 

@@ -1836,3 +1836,8 @@ main > .tabs, .tabs { max-width: var(--app-max); width: 100%; margin-inline: aut
   .hsearch-open .hsearch-field { display: block !important; grid-area: field; position: relative; inset: auto; padding: 0 0 4px; }
   .hsearch-open .hsearch-field input { width: 100%; }
 }
+
+/* Revision 43: Not known yet questions shrink and wrap at 390px; their addresses follow the address rule. */
+.questions, .questions .question { min-width: 0; }
+.questions .question { overflow-wrap: anywhere; }
+.questions .q-text { overflow-wrap: anywhere; }

@@ -265,8 +265,8 @@ export async function shotOf(bytes: Uint8Array, hash: string): Promise<ShotRead>
  * the placeholder; throws when the file fails a check.
  */
 export async function fetchShot(r: TaggedRequest, c: Completion, jobIdHint: string | null, slot: number): Promise<ShotRead> {
-  // "shot:v2": entries cached by the first reader (which took any width from 320) are never reused.
-  const key = `shot:v2:${slot}:${r.requestId}`;
+  // "shot:v3": keyed by the hash the page lists too, so a read made before the page's hash was known is not reused.
+  const key = `shot:v3:${slot}:${r.requestId}:${pageHashOf(r.requestId, `shot-${slot}`) ?? ""}`;
   const cached = await kvGet<ShotRead>("files", key);
   if (cached) return cached;
   const bytes = await fetchResultPng(r, c, jobIdHint, `shot-${slot}`, "screenshot", SHOT_LIMITS.maxBytes);
@@ -275,12 +275,36 @@ export async function fetchShot(r: TaggedRequest, c: Completion, jobIdHint: stri
   return out;
 }
 
-/** A named result file's bytes, checked against its listed SHA-256; null when the job lists no such file. */
+/**
+ * The file paths and SHA-256s a page lists for its logo and screenshots, by request id (registered when the page is
+ * read, or from a card's digest). A goal result's image is read only when its page listed the same path and hash.
+ */
+const pageHashes = new Map<string, Map<string, { path: string; sha256: string }>>();
+export function registerPageMedia(requestId: string, page: { logo?: { file?: string; sha256?: string } | null; screenshots?: { slot: number; file: string; sha256?: string }[] } | null | undefined) {
+  if (!page) return;
+  const m = new Map(pageHashes.get(requestId) ?? []);
+  if (page.logo?.file && page.logo.sha256) m.set("logo", { path: page.logo.file, sha256: page.logo.sha256 });
+  for (const s of page.screenshots ?? []) if (s.sha256) m.set(`shot-${s.slot}`, { path: s.file, sha256: s.sha256 });
+  pageHashes.set(requestId, m);
+}
+export const pageHashOf = (requestId: string, name: string) => pageHashes.get(requestId)?.get(name)?.sha256 ?? null;
+const samePath = (a: string, b: string) => a.replace(/^\.\//, "").replace(/^artifacts\//, "") === b.replace(/^\.\//, "").replace(/^artifacts\//, "");
+
+/**
+ * A named result file's bytes, checked against its listed SHA-256; null when the job lists no such file. A goal's
+ * files carry a path, not a name (artifacts/shot-1.png is shot-1): such a file is read only when the page itself
+ * listed the same path with the same sha256 (revision 43); else it is treated as absent and the page shows without it.
+ */
 async function fetchResultPng(r: TaggedRequest, c: Completion, jobIdHint: string | null, name: string, what: string, maxBytes: number): Promise<{ bytes: Uint8Array; hash: string } | null> {
   const { files } = await jobResult(r, c, jobIdHint);
-  // A goal's files carry a path, not a name: artifacts/shot-1.png is shot-1 (revision 42). Its listed hash is checked.
-  const file = files.find((f) => f.name === name) ?? files.find((f) => new RegExp(`(^|/)${name}\\.png$`).test((f as GoalFile).path ?? "") && !/\/items\//.test((f as GoalFile).path ?? ""));
+  const named = files.find((f) => f.name === name);
+  const byPath = named ? undefined : files.find((f) => new RegExp(`(^|/)${name}\\.png$`).test((f as GoalFile).path ?? "") && !/\/items\//.test((f as GoalFile).path ?? ""));
+  const file = named ?? byPath;
   if (!file) return null;
+  const want = pageHashes.get(r.requestId)?.get(name);
+  if (byPath) {
+    if (!want || !samePath(want.path, (byPath as GoalFile).path ?? "") || want.sha256 !== file.hash) return null;
+  } else if (want && want.sha256 !== file.hash) return null;
   if (!/^[0-9a-f]{64}$/.test(file.hash)) throw new Error(`The ${what}'s listed hash is not 64 hex characters`);
   const res = await fetch(`${API}/artifacts/${file.hash}`);
   if (!res.ok) throw new Error(`${name} artifact answered ${res.status}`);
@@ -292,7 +316,7 @@ async function fetchResultPng(r: TaggedRequest, c: Completion, jobIdHint: string
 
 /** The logo result file of a completed job, checked against its listed SHA-256 and the logo limits, and cached (see fetchLogo). */
 async function fetchPngFile(r: TaggedRequest, c: Completion, jobIdHint: string | null, name: "logo"): Promise<LogoRead> {
-  const key = `${name}:${r.requestId}`;
+  const key = `${name}:v2:${r.requestId}:${pageHashOf(r.requestId, name) ?? ""}`;
   const cached = await kvGet<LogoRead>("files", key);
   if (cached) return cached;
   const read = await fetchResultPng(r, c, jobIdHint, name, "logo", Number.MAX_SAFE_INTEGER);

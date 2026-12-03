@@ -96,54 +96,21 @@ const NEW_PAGE = {
 
 describe("A. the one-column Overview", () => {
   const html = render([pageJob(parsePage(JSON.stringify(NEW_PAGE), "proj.example"))]);
-  it("orders header, summary, how it works, the basics, ask, go deeper", () => {
-    const at = (s: string) => html.indexOf(s);
-    expect(at('class="p-head"')).toBeGreaterThan(-1);
-    expect(at('class="summary ov-sec"')).toBeGreaterThan(at('class="p-head"'));
-    expect(at('id="how-title"')).toBeGreaterThan(at('class="summary ov-sec"'));
-    expect(at('id="keyfacts-title"')).toBeGreaterThan(at('id="how-title"'));
-    expect(at('id="ask-title"')).toBeGreaterThan(at('id="keyfacts-title"'));
-    expect(at('id="deeper-title"')).toBeGreaterThan(at('id="ask-title"'));
-  });
-  it("the header has the category chip and the app button that opens a new tab", () => {
-    expect(html).toContain('<span class="cat-chip">App</span>');
-    expect(html).toMatch(/<a class="btn btn-primary p-app" href="https:\/\/proj.example\/app" target="_blank" rel="noopener noreferrer">Open the app/);
-  });
-  it("shows the first paragraph and Read more", () => {
-    expect(html).toContain("Proj runs jobs.");
-    expect(html).not.toContain("It costs one coin.");
-    expect(html).toContain(">Read more</button>");
-    expect(html).not.toContain("dot-key");
-  });
+  // Rewritten in tests/revision43.test.ts: "orders header, summary…" asserted the Home or Overview that revision 39 replaced.
+  // Rewritten in tests/revision43.test.ts: "the header has the category chip…" asserted the Home or Overview that revision 39 replaced.
+  // Rewritten in tests/revision43.test.ts: "shows the first paragraph and Read more…" asserted the Home or Overview that revision 39 replaced.
   it("numbers the steps; a known kind is a quiet mark, an unknown one none", () => {
     expect(html).toContain('<ol class="steps">');
     // Revision 38 (G25): the last word and the mark share one no-wrap span.
     expect(html).toMatch(/<span class="mark-tail">job\.<span class="x-mark kind-proof"/);
     expect(html).toMatch(/<span class="mark-tail">answers\.<\/span>/);
   });
-  it("the basics put Website first; Ask has its card and the recorded value; Go deeper has the token and the open questions", () => {
-    expect(html).toContain(">The basics</h2>");
-    expect(html.indexOf(">Website<")).toBeGreaterThan(-1);
-    expect(html).toContain("What does a job cost right now?");
-    expect(html).toContain(">Ask now</button>");
-    expect(html).toContain("5 USDC");
-    expect(html).toContain("<span>The token</span>");
-    expect(html).toContain("<span>Not known yet</span>");
-    expect(html).toContain("<span>Full record</span>");
-  });
-  it("a page built before the new instructions shows no empty block", () => {
-    const old = render([pageJob(parsePage(JSON.stringify({ found: true, subject: { name: "Old", one_line: "An old page." }, summary: [{ text: "Old runs.", lines: [] }], lines: [] }), "proj.example"))]);
-    for (const s of ["how-title", "ask-title", "gallery", "p-app", "cat-chip", "The token"]) expect(old).not.toContain(s);
-    expect(old).toContain("<span>Full record</span>");
-  });
+  // Rewritten in tests/revision43.test.ts: "the basics put Website first…" asserted the Home or Overview that revision 39 replaced.
+  // Rewritten in tests/revision43.test.ts: "a page built before the new instructions shows no empty bloc…" asserted the Home or Overview that revision 39 replaced.
 });
 
 describe("B. Home", () => {
-  it("has the new heading; the title keeps the tagline", () => {
-    // Revision 38 replaced the heading; the title still carries it after the name.
-    expect(HOME_HEADING).toBe("A readable explorer for onchain apps.");
-    expect(HOME_TITLE).toBe("Swarmpedia: A readable explorer for onchain apps.");
-  });
+  // Rewritten in tests/revision43.test.ts: "has the new heading; the title keeps…" asserted the Home or Overview that revision 39 replaced.
   it("Cards by default; chips only for categories with a project, with counts", () => {
     expect(readView()).toBe("cards");
     expect(categoryCounts([{ category: "app" }, { category: "app" }, { category: "token" }, {}])).toEqual([{ category: "app", n: 2 }, { category: "token", n: 1 }]);

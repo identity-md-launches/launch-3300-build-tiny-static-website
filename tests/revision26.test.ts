@@ -79,11 +79,11 @@ describe("phones and the share image (f238f973, 9bc121a7)", () => {
     expect(block).toContain("padding-inline: var(--space-3)");
     expect(css).toMatch(/\.totals-more \{ display: none; \}/);
   });
-  it("og.html carries the headline and the three line icons", () => {
+  it("og.html carries the headline, the Overview line and its three parts (revision 43)", () => {
     const html = readFileSync("scripts/og.html", "utf8");
-    expect(html).toContain("A crowdsourced record of any project or protocol.");
-    expect(html).not.toContain("Crowdsourced research");
-    expect(html.match(/<svg /g)?.length).toBe(3);
+    expect(html).toContain("See what an onchain app really does before you use it.");
+    expect(html).toContain("What it does, who’s in charge, and what it’s built on.");
+    for (const c of ["In plain words", "Good to know", "Under the hood"]) expect(html).toContain(`<li class="chip">${c}</li>`);
     const png = readFileSync("public/og.png");
     expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1200, 630]);
   });

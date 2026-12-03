@@ -1,4 +1,4 @@
-import { fetchGoalPage, goalIdOf } from "./api";
+import { fetchGoalPage, goalIdOf, registerPageMedia } from "./api";
 import { DEEP_UNREADABLE } from "./config";
 /**
  * Every tagged request, followed to completion from the Intake's events and IMD's public read routes.
@@ -222,6 +222,7 @@ export async function follow(req: TaggedRequest, completion: Completion | undefi
         sources = edit.data;
       } else if (name === "page") {
         page = parsePage(f.text, domainOfId(req.subject), req.subject);
+        registerPageMedia(req.requestId, page);
         via = { jobId: f.jobId, path: f.path };
         // The logo file is shown only when the page says where it came from (page.logo). A job that found no
         // icon still writes a placeholder PNG to satisfy the declared output, and leaves page.logo out.

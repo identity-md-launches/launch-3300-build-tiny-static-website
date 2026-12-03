@@ -75,8 +75,13 @@ export interface Related {
 }
 /** Where the logo file came from: a URL on the subject's own domain and when it was fetched. Shown as text only. */
 export interface LogoSource {
+  /** Where the logo came from; "" for a goal logo given only by its file and sha256 (revision 43). */
   url: string;
   fetchedAt: string;
+  /** artifacts/logo.png, when the page lists the file. */
+  file?: string;
+  /** The file's SHA-256 as the page lists it (lowercase hex). */
+  sha256?: string;
 }
 export interface LineLink {
   /** confirms: establishes the whole sentence as written; partly: only part of it; contradicts: shows it wrong. */
@@ -310,6 +315,8 @@ export interface Screenshot {
   /** The page captured. */
   url: string;
   capturedAt: string;
+  /** The file's SHA-256 as the page lists it, when it does (a goal page must; src/api.ts). */
+  sha256?: string;
 }
 export interface ExplainedSentence {
   text: string;
@@ -470,10 +477,16 @@ export function parseRelated(v: unknown): Related[] {
 function parseLogo(v: unknown): LogoSource | null {
   const o = obj(v);
   const url = str(o.url, 400).trim();
+  const file = str(o.file ?? o.path, 64).trim();
+  const sha256 = str(o.sha256, 80).trim().toLowerCase();
+  const listed = /^(?:\.\/)?(?:artifacts\/)?logo\.png$/.test(file) && /^[0-9a-f]{64}$/.test(sha256) ? { file, sha256 } : null;
+  // A goal page may give its logo by the file and its hash alone (the Deep objective asks for that); it is shown only
+  // when the result lists the same file with the same hash (src/api.ts).
+  if (!url && listed) return { url: "", fetchedAt: str(o.fetched_at ?? o.time ?? o.at, 64).trim(), ...listed };
   // A share image, banner or wordmark is never the logo, even saved square: its artwork is already cut off. The row
   // then shows the letter tile until a site icon, app icon or official avatar is recorded.
   if (!url || isShareImage(url)) return null;
-  return { url, fetchedAt: str(o.fetched_at ?? o.time ?? o.at, 64).trim() };
+  return { url, fetchedAt: str(o.fetched_at ?? o.time ?? o.at, 64).trim(), ...(listed ?? {}) };
 }
 
 /**
@@ -817,7 +830,8 @@ export function parseScreenshots(v: unknown): Screenshot[] {
     const m = SHOT_FILE.exec(file);
     if (!m || seen.has(Number(m[1]))) continue;
     seen.add(Number(m[1]));
-    out.push({ file, slot: Number(m[1]), caption: str(o.caption, 160).replace(/\s+/g, " ").trim(), url: str(o.url, 400).trim(), capturedAt: str(o.captured_at ?? o.time ?? o.at, 64).trim() });
+    const sha256 = str(o.sha256, 80).trim().toLowerCase();
+    out.push({ file, slot: Number(m[1]), caption: str(o.caption, 160).replace(/\s+/g, " ").trim(), url: str(o.url, 400).trim(), capturedAt: str(o.captured_at ?? o.time ?? o.at, 64).trim(), ...(/^[0-9a-f]{64}$/.test(sha256) ? { sha256 } : {}) });
     if (out.length === 4) break;
   }
   return out;

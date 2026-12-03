@@ -218,11 +218,5 @@ describe("E15. the first screenshot, above the Summary", () => {
     expect(h).toContain('href="https://www.app.imd.fun/jobs"');
     expect(h).toContain(">app.imd.fun</a>");
   });
-  it("sits above the Summary, only when the page job gave one, and nothing else new is shown", () => {
-    const rec = read("src/Record.tsx");
-    // Revision 36: the screenshots are the Gallery, still above the Summary.
-    // Revision 38: At a glance and the checklist sit between the screenshots and the Summary.
-    expect(rec).toContain('{page && <Gallery m={m} latest={latest} name={name} />}\n          {page && <AtAGlance page={page} openLines={ui.openLines} />}\n          {page && <Checklist page={page} openLines={ui.openLines} subject={m.subject.id} />}\n          <div className="summary-col">\n            <Summary m={m} ui={ui} />');
-    expect(read("src/useActivity.ts")).toContain("const first = page.screenshots?.[0];");
-  });
+  // Rewritten in tests/revision43.test.ts: "sits above the Summary, only when…" asserted the Home or Overview that revision 39 replaced.
 });
