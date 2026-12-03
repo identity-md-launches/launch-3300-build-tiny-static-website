@@ -43,6 +43,52 @@ the export works under an IPFS gateway subpath or an ENS name. Routing is by has
 - Old links open imd.fun: `#record`, `#actions`, `#add-sources`, `#activity`, `#line-…` and `#source-N` go to the
   same place under `#/s/imd.fun/…`.
 
+## Published build
+
+The committed `dist/` is the build of source commit `2cf759cec6e1c0202366bd99b1c1a2164faaeb10` (`2cf759c`). The
+commit that adds this section changes only `README.md`. The README is not a build input, so `dist/` is also the
+build of that commit.
+
+| File | SHA-256 |
+| --- | --- |
+| `dist/assets/index-qzp4NV0-.js` (entry bundle) | `62bb7e1d651e8a40879f8709bf087c9f5f083157e4340ea1f33bd7405c0f5d51` |
+| `dist/assets/index-Dme8jIqQ.css` | `5c15e78a1f26965228fb14496b7310fc51c30810c97175aecd0b3a498d6d72b8` |
+| `dist/index.html` | `fca2f5d425dc14b472383200c9575b06b5242744509b47178b199f1f54f101b9` |
+
+To reproduce it, I ran `git archive 2cf759c` into an empty folder, then `npm ci` and `npm run build` (Node 24.21.0),
+then `diff -rq` against the committed `dist/`. The two were identical. `dist/instructions/rebuild-56dbc22743c3.txt`
+is in the export. On the same checkout, `npm run typecheck` passed. `npx vitest run` gave 51 files and 715 tests
+passed. Vitest also printed one worker error, `Timeout calling "onTaskUpdate"`: a timeout in its reporter channel on
+this machine, not a failed test.
+
+### Measured on the published build (brief D18)
+
+I measured with Playwright Chromium 1255, headless, on the committed `dist/`, served as static files. I opened each
+page by its hash route and waited for the live record to load. Widths come from `getBoundingClientRect`: the reading
+column is `.pp-main` and the side column is `.pp-side`. The window was 900 pixels tall. No page errors.
+
+| Page | Width | Reading column | Side column | Gap | Tabs | Document width |
+| --- | --- | --- | --- | --- | --- | --- |
+| `#/s/fivewords.imd.site` | 1280 | 760 at x=80 | 320 at x=880 | 40 | x=80, 1120 wide | 1280 (no sideways scroll) |
+| `#/s/fivewords.imd.site` | 390 | 358 at x=16 | 358 at x=16 (stacked) | – | x=16, 358 wide | 390 (no sideways scroll) |
+| `#/s/imd.fun` | 1280 | 760 at x=80 | 320 at x=880 | 40 | x=80, 1120 wide | 1280 (no sideways scroll) |
+| `#/s/imd.fun` | 390 | 358 at x=16 | 358 at x=16 (stacked) | – | x=16, 358 wide | 390 (no sideways scroll) |
+
+- **Fold-out rows.** I checked every Under the hood row at both widths: seven on fivewords, six on imd.fun. Each is
+  56 pixels tall. The chevron's vertical centre matches the title's, and the chevron sits 18 pixels from the row's
+  right edge. No chevron sits on its own line.
+- **Side column, fivewords.** In charge: "Nobody can change the collection’s rules." Built on: "Ethereum, Identity MD
+  Intake". Used by: "No page here yet". Checked: "71 lines, 43 proofs". There is no Its tokens row.
+  - In charge is the cut fallback. This page has no `answers.who_controls_it.short` yet, so the row shows the first
+    sentence: 41 characters, so it is not cut. The full answer is in the tooltip.
+  - The In charge value fits on one line at 390. At 1280 it wraps onto a second line, because the value box is 278
+    pixels wide. The brief allows this for the cut fallback.
+  - Every other value is at most four words on one line.
+- **Side column, imd.fun.** In charge: "Not checked yet". Built on: "Not checked yet". Used by: "fivewords". Checked:
+  "182 lines, 51 proofs". Each value is at most four words on one line, at both widths.
+- **Sideways scrolling.** Neither page scrolls sideways: `document.documentElement.scrollWidth` and
+  `document.body.scrollWidth` both equal the viewport width.
+
 ## Revision 39: a product page first, evidence one click away (current)
 
 The top of every page reads like a product page; addresses and evidence sit under **Under the hood**. No flow changed:
