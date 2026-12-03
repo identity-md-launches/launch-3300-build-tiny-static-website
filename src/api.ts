@@ -353,6 +353,8 @@ export interface PageFetch {
   hash?: string;
   jobId: string | null;
   path: "api" | "ipfs" | "goal";
+  /** The page is the BEGIN PAGE JSON block of the write-up whose hash is `hash` (a Deep goal's second reading path). */
+  writeup?: boolean;
 }
 
 /**
@@ -457,18 +459,8 @@ export const asHex = (s: string) => s as Hex;
 /** The goal id a completion's uri names, when the Intake entry gave none. */
 export const goalIdOf = (c: Completion | undefined): string | null => /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i.exec(c?.uri ?? "")?.[0]?.toLowerCase() ?? null;
 
-export const PAGE_BEGIN = "BEGIN PAGE JSON";
-export const PAGE_END = "END PAGE JSON";
-/** The page JSON between a line BEGIN PAGE JSON and a line END PAGE JSON in a write-up (a code fence around it is allowed). */
-export function pageBlockOf(writeup: string): string | null {
-  const lines = writeup.split(/\r?\n/);
-  const b = lines.findIndex((l) => l.replace(/[`*#\s]/g, "") === PAGE_BEGIN.replace(/\s/g, ""));
-  if (b < 0) return null;
-  const e = lines.findIndex((l, i) => i > b && l.replace(/[`*#\s]/g, "") === PAGE_END.replace(/\s/g, ""));
-  if (e < 0) return null;
-  const body = lines.slice(b + 1, e).filter((l) => !/^\s*```/.test(l)).join("\n").trim();
-  return body.startsWith("{") ? body : null;
-}
+export { PAGE_BEGIN, PAGE_END, pageBlockOf } from "./page";
+import { pageBlockOf } from "./page";
 
 /** A goal result file: GET /jobs/:goalId/result lists every file with its path and SHA-256 (CORS open). */
 interface GoalFile extends ResultFile {
@@ -508,7 +500,9 @@ export async function fetchGoalPage(goalId: string | null, get: typeof fetch = f
     if (!block) throw new Error("The write-up has no BEGIN PAGE JSON block");
     JSON.parse(block);
     check(block);
-    return { text: block, hash: await sha256Hex(new TextEncoder().encode(block).buffer as ArrayBuffer), jobId: goalId, path: "goal" };
+    // The reference kept is the write-up's own listed hash, which /artifacts/<hash> serves: a later reader takes the
+    // page from its BEGIN PAGE JSON block (bodies.ts PAGE_BLOCK_MARK, page.ts lineIdsOf).
+    return { text: block, hash: report.hash, jobId: goalId, path: "goal", writeup: true };
   } catch (e) {
     const why = e instanceof Error ? e.message : String(e);
     throw new Error(pageError ? `page.json: ${pageError instanceof Error ? pageError.message : String(pageError)}; write-up: ${why}` : why);

@@ -349,6 +349,13 @@ export interface Prior {
 /** The mark after a file in <PRIOR> whose dropped lines the rebuild must carry forward unless a drop reason applies. */
 export const RECONSIDER_MARK = "reconsider dropped lines";
 export const artifactUrl = (hash: string) => `https://api.imd.fun/artifacts/${hash}`;
+/**
+ * The mark after a file in <PRIOR> that is a Deep goal's write-up: the page is the JSON between its BEGIN PAGE JSON
+ * and END PAGE JSON lines. The address is the write-up's own listed hash, so it can be fetched and checked.
+ */
+export const PAGE_BLOCK_MARK = "a write-up: its page is the JSON between BEGIN PAGE JSON and END PAGE JSON";
+/** How a result file is named in <PRIOR>: its artifact URL, marked when it is a write-up holding the page. */
+export const fileRefOf = (hash: string, writeup?: boolean) => (writeup ? `${artifactUrl(hash)} (${PAGE_BLOCK_MARK})` : artifactUrl(hash));
 
 /**
  * "[F1] https://api.imd.fun/artifacts/<hash>; [F2] …; [F3] <url> (reconsider dropped lines); [A1] <title> = true,
@@ -362,8 +369,8 @@ export function priorText(p: Prior): string {
 }
 
 /** Reads a <PRIOR> list back out of an objective this site sent, so F and A numbers can be resolved later. */
-export function parsePrior(objective: unknown): { files: { n: number; url: string; hash: string; reconsider: boolean }[]; answers: { n: number; text: string; url: string }[] } {
-  const out = { files: [] as { n: number; url: string; hash: string; reconsider: boolean }[], answers: [] as { n: number; text: string; url: string }[] };
+export function parsePrior(objective: unknown): { files: { n: number; url: string; hash: string; reconsider: boolean; writeup?: boolean }[]; answers: { n: number; text: string; url: string }[] } {
+  const out = { files: [] as { n: number; url: string; hash: string; reconsider: boolean; writeup?: boolean }[], answers: [] as { n: number; text: string; url: string }[] };
   if (typeof objective !== "string") return out;
   // From the last marker: in an edit the visitor's text comes first and may quote these words.
   // An objective that names its instruction file: <PRIOR> follows the first "Earlier results: " (only fixed text and
@@ -379,9 +386,12 @@ export function parsePrior(objective: unknown): { files: { n: number; url: strin
     if (x[1] === "F") {
       const mark = ` (${RECONSIDER_MARK})`;
       const reconsider = body.endsWith(mark);
-      const url = reconsider ? body.slice(0, -mark.length) : body;
+      const rest = reconsider ? body.slice(0, -mark.length) : body;
+      const block = ` (${PAGE_BLOCK_MARK})`;
+      const writeup = rest.endsWith(block);
+      const url = writeup ? rest.slice(0, -block.length) : rest;
       const h = /\/artifacts\/([0-9a-f]{64})$/.exec(url);
-      out.files.push({ n, url, hash: h ? h[1]! : "", reconsider });
+      out.files.push({ n, url, hash: h ? h[1]! : "", reconsider, ...(writeup ? { writeup } : {}) });
     } else {
       const i = body.lastIndexOf(", ");
       out.answers.push({ n, text: i > 0 ? body.slice(0, i) : body, url: i > 0 ? body.slice(i + 2) : "" });

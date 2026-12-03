@@ -9,7 +9,7 @@ import { outcomeOf, outcomeText, tooLargeText, VERDICT_WORDS } from "./page";
 import { isInstructionsUnavailable, STANDING_WORDS, type RecordModel } from "./model";
 import { TEMPLATE_TITLES, type Template } from "./bodies";
 import { to } from "./route";
-import { isChangesJob, isEditJob, isPageJob, isSourceJob, type Activity, type useActivity } from "./useActivity";
+import { isChangesJob, isDeepGoal, isEditJob, isFailedDeep, isPageJob, isSourceJob, type Activity, type useActivity } from "./useActivity";
 import { CHANGE_WORDS, keyFactTarget, lineTarget, newChangeId, noTarget, parseItems, sentenceTarget, type ChangeTarget, type SentItem } from "./changes";
 import { originOfLine, resolveChangeTarget } from "./changeResult";
 import { changesOutcome } from "./outcome";
@@ -18,6 +18,7 @@ import { Fragment, useState } from "react";
 
 function what(a: Activity) {
   // A panel request is named by its question type, never by a record kind (Proof, Statement, Claim).
+  if (isDeepGoal(a.req)) return "Deep research";
   if (a.req.action !== ACTIONS.research) return `Question · ${TEMPLATE_TITLES[a.req.template as Template] ?? "Panel answer"}`;
   if (isSourceJob(a.req)) return "Sources";
   if (isEditJob(a.req)) return "Edit";
@@ -316,7 +317,20 @@ export function ActivityList({ items, error, loading, reload, shown }: ReturnTyp
                 )}
                 {isSourceJob(a.req) && a.sources && <p className="small">{onTop ? `${plural(a.sources.lines.length, "line")} added to the record` : `${plural(a.sources.lines.length, "line")} in result`}</p>}
                 {a.sources?.tooLarge ? <p className="warn" role="note">{tooLargeText(a.sources.tooLarge)}</p> : null}
-                {a.sourcesError && <p className="error">Unable to read the result: {a.sourcesError}</p>}
+                {a.sourcesError && isFailedDeep(a) ? (
+                  <p className="error">
+                    {a.sourcesError}.{" "}
+                    {a.jobId ? (
+                      <a href={jobLink(a.jobId, a.req.transactionHash)} target="_blank" rel="noopener noreferrer">
+                        Open the goal
+                      </a>
+                    ) : (
+                      "The goal's id is not known yet."
+                    )}
+                  </p>
+                ) : (
+                  a.sourcesError && <p className="error">Unable to read the result: {a.sourcesError}</p>
+                )}
                 <p className="small">
                   Paid by <a className="mono" href={walletHref(a.req.payer)}>{payerName(a)}</a> ·{" "}
                   <a href={jobLink(a.jobId, a.req.transactionHash)} target="_blank" rel="noopener noreferrer">

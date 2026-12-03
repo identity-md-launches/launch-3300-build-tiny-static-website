@@ -14,7 +14,7 @@ import { dropOldFileCache, kvGet, kvSet } from "./store";
 import { cacheGet, cacheSet, fetchLogo, fetchOracle, fetchResearchPage, fetchResultHash, getIntakeEntry, oracleIdFrom, refusalOf, type OracleRead, type Refusal } from "./api";
 import { ACTIONS } from "./config";
 import { kindOfRequest, resultFileOf, resultNamesOf } from "./requests";
-import { parseChanges, parseEdit, parseLines, parsePage, rejectionOf, type ChangesResult, type EditResult, type Page, type SourceLines } from "./page";
+import { pageShapeError, parseChanges, parseEdit, parseLines, parsePage, rejectionOf, type ChangesResult, type EditResult, type Page, type SourceLines } from "./page";
 import { publicClient } from "./reads";
 import { domainOfId } from "./subject";
 import { countedOf, firstNamedBlock, NOT_READ, notReadText, shapeOf, WHY } from "./counts";
@@ -46,6 +46,8 @@ export interface Activity {
   changes?: ChangesResult | null;
   /** SHA-256 of a completed page, sources or edit job's result file: its artifact id, for <PRIOR>. */
   fileHash: string | null;
+  /** The page was read from the BEGIN PAGE JSON block of a Deep goal's write-up, whose listed hash is fileHash. */
+  writeup?: boolean;
   /** A completed page job's page.json, hash-checked and parsed. */
   page: Page | null;
   /** Where a page file was read: the job id and the route (api.imd.fun or an IPFS gateway). */
@@ -94,6 +96,8 @@ export const isChangesJob = (r: TaggedRequest) => r.action === ACTIONS.research 
 export const isPageJob = (r: Pick<TaggedRequest, "action" | "kind">) => (r.action === ACTIONS.research && r.kind === "add") || isDeepGoal(r);
 /** A Deep research goal this site sent (src/requests/deep.ts): read like a page job. */
 export const isDeepGoal = (r: Pick<TaggedRequest, "action" | "kind">) => r.action === ACTIONS.goal && r.kind === "deep";
+/** A Deep goal that finished but gave no readable page: it never replaces the last good page. */
+export const isFailedDeep = (a: Pick<Activity, "req" | "page" | "sourcesError">) => isDeepGoal(a.req) && !a.page && a.sourcesError === DEEP_UNREADABLE;
 /**
  * The result file the site reads from this request's finished job, from its request kind's own descriptors
  * (src/requests/); sources and edits, no longer sold, keep theirs. Null when no kind reads a file from it.
@@ -180,6 +184,7 @@ export async function follow(req: TaggedRequest, completion: Completion | undefi
   let edit: EditResult | null = null;
   let changes: ChangesResult | null = null;
   let fileHash: string | null = null;
+  let writeup = false;
   let page: Page | null = null;
   let via: Activity["via"] = null;
   let rejected: string | null = null;
@@ -204,8 +209,9 @@ export async function follow(req: TaggedRequest, completion: Completion | undefi
   }
   if (hasFiles && withFiles && completion) {
     try {
-      const f = isDeepGoal(req) ? await fetchGoalPage(jobId ?? goalIdOf(completion), fetch, (t) => { if (rejectionOf(t) === null) parsePage(t, domainOfId(req.subject)); }) : await fetchResearchPage(req, completion, jobId, name);
+      const f = isDeepGoal(req) ? await fetchGoalPage(jobId ?? goalIdOf(completion), fetch, (t) => { const why = pageShapeError(t); if (why) throw new Error(why); if (rejectionOf(t) === null) parsePage(t, domainOfId(req.subject), req.subject); }) : await fetchResearchPage(req, completion, jobId, name);
       fileHash = f.hash ?? null;
+      writeup = !!f.writeup;
       rejected = rejectionOf(f.text);
       if (rejected !== null) rejected ||= "The job found no single real project and gave no notes.";
       else if (name === "changes") {
@@ -215,7 +221,7 @@ export async function follow(req: TaggedRequest, completion: Completion | undefi
         edit = parseEdit(f.text);
         sources = edit.data;
       } else if (name === "page") {
-        page = parsePage(f.text, domainOfId(req.subject));
+        page = parsePage(f.text, domainOfId(req.subject), req.subject);
         via = { jobId: f.jobId, path: f.path };
         // The logo file is shown only when the page says where it came from (page.logo). A job that found no
         // icon still writes a placeholder PNG to satisfy the declared output, and leaves page.logo out.
@@ -236,11 +242,13 @@ export async function follow(req: TaggedRequest, completion: Completion | undefi
       sourcesError = isDeepGoal(req) ? DEEP_UNREADABLE : e instanceof Error ? e.message : `The ${name} file could not be read`;
     }
   }
+  // A finished goal's id is in its completion uri when the Intake entry gave none: Activity links to the goal.
+  if (isDeepGoal(req) && completion) jobId ??= goalIdOf(completion);
   const [time, ens, doneTime] = await Promise.all([timeOf(req), ensOf(req.payer), completion ? timeOf(completion) : Promise.resolve(null)]);
   // A completed panel request's answer is read like a result file: the out-of-date count needs it.
   const hasAnswer = req.action.startsWith("oracle.") && state === "completed" && !!oracleId;
   const read = mode === "meta" ? !hasFiles : !(hasFiles || hasAnswer) || withFiles;
-  return { req, completion, state, time, ens, jobId, oracle, refusal, sources, sourcesError, edit, changes, fileHash, page, via, rejected, doneTime, logo, logoError, logoHash, shotRef, filesRead: read, notRead };
+  return { req, completion, state, time, ens, jobId, oracle, refusal, sources, sourcesError, edit, changes, fileHash, ...(writeup ? { writeup } : {}), page, via, rejected, doneTime, logo, logoError, logoHash, shotRef, filesRead: read, notRead };
 }
 
 /**

@@ -760,6 +760,28 @@ export function rejectionOf(text: string): string | null {
   }
 }
 
+/**
+ * Why a result is not a page, or null when it is one: a JSON object that is either the job's own refusal (found
+ * false) or names its subject (subject.name). Every page any instruction file asked for has subject.name, so older
+ * pages pass; {} or a JSON value that is not an object does not.
+ */
+export function pageShapeError(text: string): string | null {
+  let j: unknown;
+  try {
+    j = JSON.parse(text);
+  } catch {
+    return "The page is not JSON";
+  }
+  if (!j || typeof j !== "object" || Array.isArray(j)) return "The page is not a JSON object";
+  const o = j as Record<string, unknown>;
+  if (o.found === false) return null;
+  const subject = o.subject;
+  if (!subject || typeof subject !== "object" || Array.isArray(subject)) return "The page has no subject";
+  const name = (subject as Record<string, unknown>).name;
+  if (typeof name !== "string" || !name.trim()) return "The page's subject has no name";
+  return null;
+}
+
 const words = (s: string) => s.split(/\s+/).filter(Boolean).length;
 
 /** subject.category, when it is one of the seven. */
@@ -866,7 +888,11 @@ export function parseAsk(v: unknown, lineIds: Set<string>): Ask[] {
     .slice(0, 3);
 }
 
-export function parsePage(text: string, domain = ""): Page {
+/**
+ * `subjectId` is the site's full subject id ("uniswap.org" or "1:0x…"): links may name it as their own end
+ * (eip155:<chain>:<address> for a contract-address subject, whose `domain` is ""). It defaults to the domain.
+ */
+export function parsePage(text: string, domain = "", subjectId = ""): Page {
   const j = obj(JSON.parse(text));
   const subject = obj(j.subject);
   const channels: Channel[] = arr(subject.channels).map((c) => {
@@ -975,12 +1001,12 @@ export function parsePage(text: string, domain = ""): Page {
     sources,
     related: parseRelated(j.related),
     logo: parseLogo(j.logo),
-    ...newParts(j, subject, domain.trim().toLowerCase(), channels, lines),
+    ...newParts(j, subject, domain.trim().toLowerCase(), channels, lines, subjectId.trim() || domain.trim().toLowerCase()),
   };
 }
 
 /** The parts added with the screenshot instructions, each only when the page file gives a valid one. */
-function newParts(j: Record<string, unknown>, subject: Record<string, unknown>, domain: string, channels: Channel[], lines: Line[]): Partial<Page> {
+function newParts(j: Record<string, unknown>, subject: Record<string, unknown>, domain: string, channels: Channel[], lines: Line[], subjectId: string): Partial<Page> {
   const category = parseCategory(subject.category);
   const app = parseApp(subject.app, domain, channels);
   const screenshots = parseScreenshots(j.screenshots);
@@ -990,7 +1016,7 @@ function newParts(j: Record<string, unknown>, subject: Record<string, unknown>, 
   const answers = parseAnswers(j.answers, lineIds);
   const checklist = parseChecklist(j.checklist, lineIds);
   const things = parseThings(j.things);
-  const links = parseGraphLinks(j.links, things, domain, lineIds);
+  const links = parseGraphLinks(j.links, things, subjectId, lineIds);
   return {
     ...(answers ? { answers } : {}),
     ...(checklist ? { checklist } : {}),
@@ -1307,7 +1333,16 @@ export function parseEdit(text: string): EditResult {
 /** The line ids and texts in one earlier result file (page.json, lines.json or edit.json). */
 export function lineIdsOf(text: string): { id: string; text: string }[] {
   try {
-    return arr(obj(JSON.parse(text)).lines)
+    // A Deep goal's write-up carries its page between BEGIN PAGE JSON and END PAGE JSON.
+    let j: unknown;
+    try {
+      j = JSON.parse(text);
+    } catch {
+      const b = pageBlockOf(text);
+      if (!b) return [];
+      j = JSON.parse(b);
+    }
+    return arr(obj(j).lines)
       .map((l) => ({ id: str(obj(l).id, 64).trim(), text: str(obj(l).text, 600) }))
       .filter((l) => l.id);
   } catch {
@@ -1530,4 +1565,19 @@ export function parseChanges(text: string): ChangesResult {
     questions: parseQuestionChanges(j.questions),
     data: over ? { ...data, tooLarge: data.tooLarge ?? over } : data,
   };
+}
+
+/* ---------- Deep research write-ups ---------- */
+
+export const PAGE_BEGIN = "BEGIN PAGE JSON";
+export const PAGE_END = "END PAGE JSON";
+/** The page JSON between a line BEGIN PAGE JSON and a line END PAGE JSON in a write-up (a code fence around it is allowed). */
+export function pageBlockOf(writeup: string): string | null {
+  const lines = writeup.split(/\r?\n/);
+  const b = lines.findIndex((l) => l.replace(/[`*#\s]/g, "") === PAGE_BEGIN.replace(/\s/g, ""));
+  if (b < 0) return null;
+  const e = lines.findIndex((l, i) => i > b && l.replace(/[`*#\s]/g, "") === PAGE_END.replace(/\s/g, ""));
+  if (e < 0) return null;
+  const body = lines.slice(b + 1, e).filter((l) => !/^\s*```/.test(l)).join("\n").trim();
+  return body.startsWith("{") ? body : null;
 }

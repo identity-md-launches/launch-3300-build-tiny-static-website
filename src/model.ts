@@ -12,7 +12,7 @@ import { questionsOf, type QuestionState } from "./questions";
 import { exampleOf, type Example } from "./example";
 import { useEffect, useMemo, useState } from "react";
 import { ACTIONS } from "./config";
-import { artifactUrl, fitChannels, fitsObjective, matchesTemplate, parsePrior, rebuildObjective, type ChannelTie, type Prior, type PriorAnswer } from "./bodies";
+import { artifactUrl, fileRefOf, fitChannels, fitsObjective, matchesTemplate, parsePrior, rebuildObjective, type ChannelTie, type Prior, type PriorAnswer } from "./bodies";
 import { completedBefore } from "./chain";
 import { fetchArtifact } from "./api";
 import { jobLink, payerName } from "./format";
@@ -38,7 +38,7 @@ import {
   type Verdict,
 } from "./page";
 import { chainIdOf, contractFromObjective, domainOfId, refFromId, type SubjectRef } from "./subject";
-import { isChangesJob, isEditJob, isPageJob, isSourceJob, type Activity } from "./useActivity";
+import { isChangesJob, isEditJob, isFailedDeep, isPageJob, isSourceJob, type Activity } from "./useActivity";
 import { resultNamesOf } from "./requests";
 import type { AppLink, Category } from "./page";
 import { applyChangeLinks, applySentenceChanges, carriedOf, disputesOf, repairedJobs, lineInFile, type Disputes, type LineScope, type Reworded } from "./changeResult";
@@ -226,9 +226,10 @@ export function coreOf(items: Activity[], history?: HistoryReads, counted?: Set<
   const count = counted ?? judged!.counted;
   const done = items.filter((a) => isResult(a) && count.has(a.req.requestId)).sort(completionOrder);
   const notRead = new Map(items.filter(isResult).filter((a) => !count.has(a.req.requestId)).map((a) => [a.req.requestId, a.notRead ?? judged?.reasons.get(a.req.requestId) ?? NOT_READ] as const));
-  const latest = done.filter((a) => isPageJob(a.req)).at(-1);
+  // A Deep goal that finished without a readable page leaves the last good page shown; it is no earlier result either.
+  const latest = done.filter((a) => isPageJob(a.req) && !isFailedDeep(a)).at(-1);
   const page = latest?.page ?? null;
-  const results = done.filter((a) => a !== latest);
+  const results = done.filter((a) => a !== latest && !isFailedDeep(a));
   const lineage = lineageObjectives(done, latest);
   const folded = new Set(results.filter((a) => isFoldedInto(a, latest, lineage)).map((a) => a.req.requestId));
   const unfolded = results.filter((a) => !folded.has(a.req.requestId));
@@ -1147,13 +1148,13 @@ export function useRecordModel(items: Activity[] | null, chainError: string | nu
   const panel = useMemo(() => (items ?? []).filter((a) => a.req.action === ACTIONS.oracle && a.state === "completed" && a.completion).sort(completionOrder), [items]);
   const given = useMemo(() => parsePrior(latest?.req.bodyJson?.objective), [latest]);
   const [accounting, setAccounting] = useState<Accounting>({ state: "none", missing: [], files: 0, error: "", dropped: [], read: [] });
-  const results = useMemo(() => unfolded.filter((a) => a.fileHash).map((a) => ({ id: a.req.requestId, url: artifactUrl(a.fileHash!) })), [unfolded]);
+  const results = useMemo(() => unfolded.filter((a) => a.fileHash).map((a) => ({ id: a.req.requestId, url: fileRefOf(a.fileHash!, a.writeup) })), [unfolded]);
   const answers = useMemo(() => answersOf(items ?? []), [items]);
-  const promptChannels = useMemo(() => promptChannelsOf(page, page && pageHash ? artifactUrl(pageHash) : null, subject), [page, pageHash, subject]);
+  const promptChannels = useMemo(() => promptChannelsOf(page, page && pageHash ? fileRefOf(pageHash, latest?.writeup) : null, subject), [page, pageHash, subject]);
   const fit = useMemo(() => {
     // Bare dropped ids are resolved with the same reads Record's accounting makes.
     const again = [...reconsiderFiles(page?.dropped ?? [], given.files, [], accounting.state === "done" ? accounting.read : undefined), ...core.carried.map((c) => c.url)];
-    return fitPrior(page && pageHash ? artifactUrl(pageHash) : null, results, answers, (p) => rebuildObjective(p, subject, promptChannels.list, promptChannels.more).length, again);
+    return fitPrior(page && pageHash ? fileRefOf(pageHash, latest?.writeup) : null, results, answers, (p) => rebuildObjective(p, subject, promptChannels.list, promptChannels.more).length, again);
   }, [results, answers, page, pageHash, subject, given, accounting, core, promptChannels]);
 
   const sourceList = useMemo(() => allSources(page, jobs), [page, jobs]);
@@ -1254,7 +1255,7 @@ export function useRecordModel(items: Activity[] | null, chainError: string | nu
   }, [page, given, attempt]);
 
   const standing = (a: Activity): Standing => {
-    if (!isResult(a)) return "";
+    if (!isResult(a) || isFailedDeep(a)) return "";
     if (latest?.req.requestId === a.req.requestId) return "shown";
     if (core.folded.has(a.req.requestId)) return "folded";
     return fit.included.has(a.req.requestId) || !a.fileHash ? "next" : "left-out";
@@ -1400,13 +1401,13 @@ export function planRebuild(items: Activity[], subject: SubjectRef, read?: Prior
   const core = coreOf(items, history);
   const pageHash = core.latest?.fileHash ?? null;
   const unread = core.unfolded.some((a) => !a.fileHash) || (!!core.latest && (!core.page || !pageHash));
-  const results = core.unfolded.filter((a) => a.fileHash).map((a) => ({ id: a.req.requestId, url: artifactUrl(a.fileHash!) }));
+  const results = core.unfolded.filter((a) => a.fileHash).map((a) => ({ id: a.req.requestId, url: fileRefOf(a.fileHash!, a.writeup) }));
   const given = parsePrior(core.latest?.req.bodyJson?.objective).files;
   const dropped = core.page?.dropped ?? [];
   // Bare dropped ids need the earlier files read (the subject's page does that); without them, no plan is offered.
   const needsReads = (!read && given.length > 0 && hasBareDropped(dropped)) || (!history && historyNeeds(items).length > 0);
   const again = [...reconsiderFiles(dropped, given, [], read), ...core.carried.map((c) => c.url)];
-  const pageUrl = core.page && pageHash ? artifactUrl(pageHash) : null;
+  const pageUrl = core.page && pageHash ? fileRefOf(pageHash, core.latest?.writeup) : null;
   const ch = promptChannelsOf(core.page, pageUrl, subject);
   const fit = fitPrior(pageUrl, results, answersOf(items), (p) => rebuildObjective(p, subject, ch.list, ch.more).length, again);
   return { ...fit, ok: !unread && !needsReads, needsReads, hasPage: !!core.page, channels: ch.list, moreChannels: ch.more };
@@ -1477,7 +1478,8 @@ export interface PageJobs {
   settled: boolean;
 }
 export function pageJobsOf(all: Activity[] | null, cached = false): PageJobs {
-  const done = (all ?? []).filter((a) => isPageJob(a.req) && a.state === "completed").sort((a, b) => (a.req.blockNumber < b.req.blockNumber ? -1 : a.req.blockNumber > b.req.blockNumber ? 1 : 0));
+  // A Deep goal that gave no readable page leaves the page before it standing: it is not "the newest page job".
+  const done = (all ?? []).filter((a) => isPageJob(a.req) && a.state === "completed" && !isFailedDeep(a)).sort((a, b) => (a.req.blockNumber < b.req.blockNumber ? -1 : a.req.blockNumber > b.req.blockNumber ? 1 : 0));
   const last = done.at(-1);
   const finished = done.length > 0;
   const loadFailed = !!last && !last.notRead && !last.page && !last.rejected && !!last.sourcesError;

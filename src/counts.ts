@@ -22,7 +22,7 @@ import { APP_TAG as DEEP_APP_TAG } from "./config";
  * Everything here is pure. `shapeOf` needs only the request, so the site checks it before reading any result bytes
  * (src/useActivity.ts); `countedOf` needs the result hashes and pages of the jobs that passed.
  */
-import { EDIT_TEMPLATE, fillTemplate, leadsText, priorText, readLeads, REBUILD_TEMPLATE, REBUILD_TEMPLATE_V1, REBUILD_TEMPLATE_V2, RESEARCH_OBJECTIVE, sourceObjective, RECONSIDER_MARK, type ChannelTie, type Prior } from "./bodies";
+import { EDIT_TEMPLATE, fillTemplate, leadsText, priorText, readLeads, REBUILD_TEMPLATE, REBUILD_TEMPLATE_V1, REBUILD_TEMPLATE_V2, RESEARCH_OBJECTIVE, sourceObjective, RECONSIDER_MARK, PAGE_BLOCK_MARK, type ChannelTie, type Prior } from "./bodies";
 import { hasLogoOnlyObjective, hasV1Opening } from "./openings";
 import { CHANGES_TEMPLATE, CHANGES_TEMPLATE_V1, itemsText, parseItemsText, type Change } from "./changes";
 import { INSTRUCTIONS_FALLBACK_GATEWAY, INSTRUCTIONS_GATEWAY } from "./config";
@@ -121,9 +121,12 @@ export function readPrior(text: string): (Prior & { hashes: string[] }) | null {
       if (a > 0 || Number(m[2]) !== ++f) return null;
       const mark = ` (${RECONSIDER_MARK})`;
       const re = m[3]!.endsWith(mark);
-      const url = re ? m[3]!.slice(0, -mark.length) : m[3]!;
+      const entry = re ? m[3]!.slice(0, -mark.length) : m[3]!;
+      // A write-up holding the page keeps its mark in the entry, so priorText writes it back the same.
+      const block = ` (${PAGE_BLOCK_MARK})`;
+      const url = entry.endsWith(block) ? entry.slice(0, -block.length) : entry;
       if (!ARTIFACT.test(url)) return null;
-      (re ? reconsider : files).push(url);
+      (re ? reconsider : files).push(entry);
       ordered.push(url);
     } else {
       if (Number(m[2]) !== ++a) return null;

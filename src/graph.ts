@@ -223,11 +223,14 @@ export function pageOfId(id: string, pages: GraphPage[]): GraphPage | undefined 
 }
 
 /** Every other page whose links point at this subject or one of its own things. */
-export function usedBy(subjectId: string, pages: GraphPage[]): GraphPage[] {
+export function usedBy(subjectId: string, pages: GraphPage[], types?: readonly LinkType[]): GraphPage[] {
   const me = pages.find((p) => p.id === subjectId);
   const own = me ? ownIds(me) : new Set([graphIdOf(subjectId)]);
-  return pages.filter((p) => p.id !== subjectId && p.links.some((l) => l.from !== l.to && own.has(l.to) && (l.from === graphIdOf(p.id) || ownIds(p).has(l.from))));
+  return pages.filter((p) => p.id !== subjectId && p.links.some((l) => (!types || types.includes(l.type)) && l.from !== l.to && own.has(l.to) && (l.from === graphIdOf(p.id) || ownIds(p).has(l.from))));
 }
+
+/** Home's Used by number: the other pages with a built_on link to this subject or one of its own things. */
+export const buildsOn = (subjectId: string, pages: GraphPage[]): GraphPage[] => usedBy(subjectId, pages, ["built_on"]);
 
 /** One Used by entry: the other page, and the line of its own that ties it to this subject (its first such link). */
 export interface UsedByEntry {

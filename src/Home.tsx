@@ -17,7 +17,7 @@ import imdLogo from "./assets/imd-logo.png";
 import { HOME_HEADING, HOME_SUBTITLE } from "./config";
 import { CardRowsContext } from "./HomeViews";
 import { graphPages } from "./model";
-import { usedBy } from "./graph";
+import { buildsOn } from "./graph";
 import { categoryCounts, liveCategory, ProjectCard, ProjectRow, useHashLogos, ViewSwitch, useHomeView } from "./HomeViews";
 import type { Category } from "./page";
 import { CATEGORY_WORDS } from "./Overview";
@@ -254,7 +254,14 @@ function AddOffer({ q, shown, price, onAdd }: { q: Extract<Lookup, { kind: "doma
   return (
     <div className="offer" role="status" aria-live="polite">
       <p>
-        No page yet for <strong className="break">{shown}</strong>. Adding one starts one research job and costs <span className="mono nowrap">{cost}</span>; the price is read again before you pay.
+        No page yet for <strong className="break">{shown}</strong>.{" "}
+        {mode === "deep" ? (
+          <>Deep research starts a goal. Review its current price before you pay.</>
+        ) : (
+          <>
+            Adding one starts one research job and costs <span className="mono nowrap">{cost}</span>; the price is read again before you pay.
+          </>
+        )}
       </p>
       {q.kind === "address" && (
         <div className="offer-chain">
@@ -513,10 +520,10 @@ export function Home({ items, error, loading, retrying, cached, digests, logos, 
     if (cat && !liveCat && items !== null) setCat(null);
   }, [cat, liveCat, items]);
   const filtered = liveCat ? filteredAll.filter((s) => s.category === liveCat) : filteredAll;
-  // Used by on each card: how many other pages' links point at it (src/graph.ts).
+  // Used by on each card: how many other pages build on it (built_on links to it or its things, src/graph.ts).
   const usedCounts = useMemo(() => {
     const pages = graphPages(all);
-    return { counts: new Map(all.map((s) => [s.id, usedBy(s.id, pages).length] as const)), counting: busy || (reading?.size ?? 0) > 0 };
+    return { counts: new Map(all.map((s) => [s.id, buildsOn(s.id, pages).length] as const)), counting: busy || (reading?.size ?? 0) > 0 };
   }, [all, busy, reading]);
   const shown = sortProjects(filtered, sort, facts);
   // Reads still under way can add a contract to the list or mark a page out of date.
