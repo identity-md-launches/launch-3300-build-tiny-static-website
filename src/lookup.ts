@@ -41,6 +41,8 @@ export interface KnownContract {
 export interface Findable {
   /** The page's name and explorer data (src/graph.ts), when known: Connections, Used by and the map read them. */
   name?: string;
+  /** The page's one_line: the map's side panel describes the app with it. */
+  oneLine?: string;
   graph?: import("./model").DigestGraph;
   id: string;
   contracts?: KnownContract[];

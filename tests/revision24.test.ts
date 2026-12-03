@@ -31,7 +31,7 @@ describe("A3: objective openings", () => {
     for (const b of [rebuildBody({ files: [], answers: [] }, ref), rebuildBody({ files: [], answers: [] }, { ...ref, address: "0x" + "cd".repeat(20), chainId: 8453 })]) expect(shapeOf(req("add", b)).ok).toBe(true);
     expect(hasV1Opening(INSTRUCTIONS.rebuild.sha256)).toBe(false);
     expect(V1_OPENING_HASHES.size).toBe(24);
-    expect(PUBLISHED_INSTRUCTIONS.length).toBe(41); // revision 36 adds rebuild-7351e67f471b.txt
+    expect(PUBLISHED_INSTRUCTIONS.length).toBe(42); // revision 36 adds rebuild-7351e67f471b.txt, revision 38 rebuild-d42da8567122.txt
   });
   it("an older file sent with the new opening, or a new file with the old opening, does not count", () => {
     const old = PUBLISHED_INSTRUCTIONS.find((p) => p.file === "rebuild-153b2cd5869b.txt")!;
@@ -75,7 +75,7 @@ describe("D8-10: research to start from", () => {
 
 describe("C7: one module per request kind", () => {
   it("each kind gives its action, body, price and result files", async () => {
-    expect(REQUEST_KINDS.map((k) => k.id)).toEqual(["first-page", "rebuild", "changes"]);
+    expect(REQUEST_KINDS.map((k) => k.id)).toEqual(["first-page", "rebuild", "changes", "deep"]); // revision 38 adds Deep research
     const asked: string[] = [];
     const read = async (a: string) => (asked.push(a), 7n);
     expect(await FIRST_PAGE.price(read, {})).toBe(7n);
@@ -131,7 +131,8 @@ describe("A1: the name", () => {
   it("index.html, agents.md and the README use Swarmpedia and its address", () => {
     const html = readFileSync("index.html", "utf8");
     // Revision 26: the title carries the home heading after the name.
-    expect(html).toContain("<title>Swarmpedia: A crowdsourced record of any project or protocol.</title>");
+    // Revision 38: the title carries the explorer heading after the name.
+    expect(html).toContain("<title>Swarmpedia: A readable explorer for onchain apps.</title>");
     expect(html).not.toMatch(/\(test\)/);
     expect(readFileSync("public/agents.md", "utf8")).toContain("https://swarmpedia.imd.site");
     expect(readFileSync("README.md", "utf8")).toContain("## Adding a request kind");

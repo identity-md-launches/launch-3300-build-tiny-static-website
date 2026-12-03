@@ -150,7 +150,8 @@ describe("D. small fixes", () => {
     expect(imd.chain).toBe("Ethereum");
     expect(imd.also).toEqual([{ address: OTHER, chain: "Base", note: "Fren Pet" }]);
     expect(read("templates/instructions/rebuild.txt")).toContain("A token's entry gives its home chain and address. Other chains go in a field also, a list of {chain, address}. Never write another chain's address inside the text.");
-    expect(read("src/Record.tsx")).toContain('<span className="tok-also-k">also on</span>');
+    // Revision 38 (G23): each other chain is its own line with its own chain chip, never the home chain's.
+    expect(read("src/Record.tsx")).toContain("...(t.also ?? []).map((o) => ({ address: o.address, chain: o.chain,");
   });
   it("12: after a request is sent the dialog closes and the toast links the job", () => {
     const app = read("src/App.tsx");

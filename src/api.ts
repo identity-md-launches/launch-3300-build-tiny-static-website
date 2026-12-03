@@ -481,24 +481,38 @@ interface GoalFile extends ResultFile {
  * between BEGIN PAGE JSON and END PAGE JSON in it. Every file is read from GET /artifacts/<sha256> and its bytes
  * checked against the listed hash. Throws when neither gives JSON.
  */
-export async function fetchGoalPage(goalId: string | null, get: typeof fetch = fetch): Promise<PageFetch> {
+export async function fetchGoalPage(goalId: string | null, get: typeof fetch = fetch, check: (text: string) => void = () => {}): Promise<PageFetch> {
   if (!goalId) throw new Error("No goal id is known for this request");
   const res = await get(`${API}/jobs/${goalId}/result`);
   if (!res.ok) throw new Error(`the goal result answered ${res.status}`);
   const result = (await res.json()) as { files?: GoalFile[] };
   const files = result.files ?? [];
   const page = files.find((f) => f.path === "artifacts/page.json") ?? files.find((f) => /(^|\/)page\.json$/.test(f.path ?? "") && !/\/items\//.test(f.path ?? ""));
+  // The listed page file first. When it cannot be downloaded, fails its hash, is not JSON or fails the page checks,
+  // the write-up's block is the second way to the page: the goal is unreadable only when both fail.
+  let pageError: unknown = null;
   if (page) {
-    const text = await fetchVerifiedWith(page, get);
-    JSON.parse(text);
-    return { text, hash: page.hash, jobId: goalId, path: "goal" };
+    try {
+      const text = await fetchVerifiedWith(page, get);
+      JSON.parse(text);
+      check(text);
+      return { text, hash: page.hash, jobId: goalId, path: "goal" };
+    } catch (e) {
+      pageError = e;
+    }
   }
   const report = files.find((f) => f.path === "artifacts/goal/writeup/report.md") ?? files.find((f) => /writeup\/.*\.md$/.test(f.path ?? ""));
-  if (!report) throw new Error("The goal lists no page file and no write-up");
-  const block = pageBlockOf(await fetchVerifiedWith(report, get));
-  if (!block) throw new Error("The write-up has no BEGIN PAGE JSON block");
-  JSON.parse(block);
-  return { text: block, hash: await sha256Hex(new TextEncoder().encode(block).buffer as ArrayBuffer), jobId: goalId, path: "goal" };
+  try {
+    if (!report) throw new Error(page ? "The goal lists no write-up" : "The goal lists no page file and no write-up");
+    const block = pageBlockOf(await fetchVerifiedWith(report, get));
+    if (!block) throw new Error("The write-up has no BEGIN PAGE JSON block");
+    JSON.parse(block);
+    check(block);
+    return { text: block, hash: await sha256Hex(new TextEncoder().encode(block).buffer as ArrayBuffer), jobId: goalId, path: "goal" };
+  } catch (e) {
+    const why = e instanceof Error ? e.message : String(e);
+    throw new Error(pageError ? `page.json: ${pageError instanceof Error ? pageError.message : String(pageError)}; write-up: ${why}` : why);
+  }
 }
 
 async function fetchVerifiedWith(file: ResultFile, get: typeof fetch): Promise<string> {

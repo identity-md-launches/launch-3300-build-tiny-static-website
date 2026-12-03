@@ -15,7 +15,7 @@ import { addedOf, contributorsOf, fundersOf, shownLabel, type ContributorStat } 
 import { inviteName, keyFacts, liveRowsFirst, sharedChain, shownEntries, splitAddresses, statusOfContract, withPatches, type Badge, type KeyRow, type RowChange, type ShownItem, type StatusOf } from "./keyfacts";
 import { addHref, lineAddressHref, subjectHref, to, walletHref } from "./route";
 import { SubjectLogo } from "./Logo";
-import { BadgeMark, KindIcon, ToneMark } from "./KindIcon";
+import { BadgeMark, KindIcon, StatusGlyph, ToneMark } from "./KindIcon";
 import { findSubject, parseLookup, relatedSubject, rowMatches, type Findable, type Lookup } from "./lookup";
 import { countLines, countsParts, FILTER_WORDS, filtersFor, GROUP_TONE, passes, rowClass, settleAll, speakerText, type Filter, type Settle } from "./settle";
 import {
@@ -255,7 +255,7 @@ export function KeyValue({ row, chain }: { row: KeyRow; chain: string }) {
           <li key={i}>
             {/* The shared values layout (name in bold, text, link), with the account's own badge on the same item. */}
             <ItemValue v={{ name: accountName(a.name, a.url), text: a.text, url: safeHref(a.url) ? a.url : "", address: "", chain: "", explorer: "" }} chain="" />
-            {row.perAccount && a.status && <AccountBadge b={a.status} />}
+            {chipsPerAccount(row) && (a.status ?? row.status ?? row.badge) && <AccountBadge b={(a.status ?? row.status ?? row.badge)!} />}
             <LiveTag s={st} />
           </li>
         ))}
@@ -270,17 +270,17 @@ export function KeyValue({ row, chain }: { row: KeyRow; chain: string }) {
             {/* Its own words, then the home chain's address, then "also on" with each other chain's own address and tag. */}
             {t.purpose && <span className="tok-purpose"><Runs text={t.purpose} /></span>}
             {/* Only the first token may take the subject's home chain; another without a chain of its own gets no tag. */}
-            {t.address && <Addr address={t.address} chain={chainOfAddress(t.address, t.chain, first ? chain : "")} url={t.url} />}
-            {(t.also?.length ?? 0) > 0 && (
-              <span className="tok-also">
-                <span className="tok-also-k">also on</span>
-                {t.also!.map((o) => (
-                  <span key={`${o.address}@${o.chain}`} className="tok-also-one">
-                    <Addr address={o.address} chain={o.chain} />
-                    {o.note && <span className="small"> {o.note}</span>}
-                  </span>
+            {/* G23: one line per chain, its chain chip, the short address and its copy button; Ethereum first. */}
+            {t.address && (
+              <ul className="tok-chains">
+                {tokenChains(t, t.address ? chainOfAddress(t.address, t.chain, first ? chain : "") : "").map((c) => (
+                  <li key={`${c.address}@${c.chain}`} className="tok-chain-line">
+                    {c.chain ? <span className="tok-chain">{c.chain}</span> : <span className="tok-chain tok-chain-none">Chain not given</span>}
+                    <Addr address={c.address} chain={c.chain} url={c.url} tag={false} />
+                    {c.note && <span className="small">{c.note}</span>}
+                  </li>
                 ))}
-              </span>
+              </ul>
             )}
             {!t.address && t.url && <span className="tok-addr"><ExtLink url={t.url} className="break item-link">{shortLink(t.url)}</ExtLink></span>}
             <LiveTag s={st} />
@@ -475,12 +475,30 @@ function ValueText({ text, url = "", chain = "" }: { text: string; url?: string;
 }
 
 /** An account's own label, shown beside it when an Official accounts row's accounts differ. */
+/** An official account's own small status chip: its icon and words, the status's help in the tooltip. */
 function AccountBadge({ b }: { b: Badge }) {
+  const help = STATUS_HELP[b.tone as ChannelStatus];
   return (
-    <span className={`badge badge-${b.tone}`} title={STATUS_HELP[b.tone as ChannelStatus]}>
+    <span className={`badge badge-${b.tone} acct-chip`} title={help ? `${b.text}: ${help}` : b.text}>
+      <StatusGlyph tone={b.tone} size={13} />
       {b.text}
     </span>
   );
+}
+
+/** G23: official accounts get one chip each (not one shared row status) when the row lists more than one. */
+export const chipsPerAccount = (r: Pick<KeyRow, "perAccount" | "accounts">) => !!r.perAccount || r.accounts.length > 1;
+
+/** "Ethereum" (its mainnet), never a test network of it: the chain a token's lines start with. */
+const isEthereum = (chain: string) => /^ethereum$/i.test(chain.trim());
+
+/** G23: a token's addresses, one per chain, Ethereum first when the token is there; the rest keep the page's order. */
+export function tokenChains(t: { address?: string; chain?: string; url?: string; also?: { address: string; chain: string; note?: string }[] }, homeChain: string): { address: string; chain: string; url: string; note: string }[] {
+  const out = [
+    ...(t.address ? [{ address: t.address, chain: homeChain, url: t.url ?? "", note: "" }] : []),
+    ...(t.also ?? []).map((o) => ({ address: o.address, chain: o.chain, url: "", note: o.note ?? "" })),
+  ];
+  return [...out.filter((c) => isEthereum(c.chain)), ...out.filter((c) => !isEthereum(c.chain))];
 }
 
 /** "19 Nov 2026" from unix seconds, or "" when unknown. */
@@ -592,7 +610,7 @@ function KeyFacts({ m, ui }: { m: RecordModel; ui: Ui }) {
                     <Pencil target={target} label={`Suggest a change`} />
                   </td>
                   <td className="kf-badge" role="cell">
-                    {!r.perAccount && <RowBadge r={r} ui={ui} />}
+                    {!chipsPerAccount(r) && <RowBadge r={r} ui={ui} />}
                   </td>
                 </tr>
                 {openRow === r.label && hasRowDetails(r) && (
@@ -658,14 +676,27 @@ function KeyFacts({ m, ui }: { m: RecordModel; ui: Ui }) {
   );
 }
 
-/** The row's one badge: its channel's label on Website and Official accounts, else the kind of its lines. Opens them. */
+/**
+ * The row's one status, as an icon at the far right; its words are its accessible name and its tooltip (on hover and
+ * on keyboard focus, at every width). Website and Official accounts show their channel's label, else the kind of its
+ * lines. A status that rests on lines opens them.
+ */
 function RowBadge({ r, ui }: { r: KeyRow; ui: Ui }) {
   const b = r.status ?? r.badge;
   if (!b) return null;
+  const help = r.status ? STATUS_HELP[r.status.tone as ChannelStatus] : undefined;
+  const tip = help ? `${b.text}: ${help}` : b.text;
+  const inner = (
+    <>
+      <StatusGlyph tone={b.tone} />
+      <span className="badge-text">{b.text}</span>
+    </>
+  );
   if (r.disputedBy)
     return (
       <a
-        className={`badge badge-${b.tone}`}
+        className={`badge badge-${b.tone} status-mark`}
+        data-tip={tip}
         href={to(lineAnchor(r.disputedBy))}
         onClick={(e) => {
           e.preventDefault();
@@ -673,22 +704,19 @@ function RowBadge({ r, ui }: { r: KeyRow; ui: Ui }) {
         }}
         aria-label={`${shownLabel(r.label)}: ${b.text}. Open the newer line that ${b.tone === "contradicted" ? "contradicts" : "outdates"} it`}
       >
-        <BadgeMark tone={b.tone} />
-        <span className="badge-text">{b.text}</span>
+        {inner}
       </a>
     );
-  const title = r.status ? STATUS_HELP[r.status.tone as ChannelStatus] : undefined;
   if (!r.lines.length)
     return (
-      <span className={`badge badge-${b.tone}`} title={title}>
-        <BadgeMark tone={b.tone} />
-        <span className="badge-text">{b.text}</span>
+      <span className={`badge badge-${b.tone} status-mark`} data-tip={tip} tabIndex={0} role="note" aria-label={`${shownLabel(r.label)}: ${tip}`}>
+        {inner}
       </span>
     );
   return (
     <a
-      className={`badge badge-${b.tone}`}
-      title={title}
+      className={`badge badge-${b.tone} status-mark`}
+      data-tip={tip}
       href={to(lineAnchor(r.lines[0]!.id))}
       onClick={(e) => {
         e.preventDefault();
@@ -696,8 +724,7 @@ function RowBadge({ r, ui }: { r: KeyRow; ui: Ui }) {
       }}
       aria-label={`${shownLabel(r.label)}: ${b.text}. Open the ${r.lines.length === 1 ? "line" : `${r.lines.length} lines`} it rests on`}
     >
-      <BadgeMark tone={b.tone} />
-      <span className="badge-text">{b.text}</span>
+      {inner}
     </a>
   );
 }
@@ -1356,8 +1383,10 @@ export function OverviewTab({ m, ui, items, subjects, chainError = null, retryin
   const rejectedCard = !page && !!m.rejected && items !== null && !(latest && !error) && first?.kind !== "pending";
   // Connections and Used by: every page's explorer data, with the page shown read from the page itself.
   const own = page ? graphOf(page) : undefined;
-  const me = own ? { id: m.subject.id, name, ...own } : null;
-  const graph = withOwn(graphPages(subjects.map((s) => ({ id: s.id, name: s.name ?? s.id, graph: s.graph }))), me);
+  // A page built before the explorer keys has no links of its own, but other pages may still point at it: it is a
+  // reverse-link target with an empty graph, so Used by still shows.
+  const me = page ? { id: m.subject.id, name, ...(own ?? { things: [], links: [], contracts: [], controlUnknown: true }), ...(page.oneLine ? { what: page.oneLine } : {}) } : null;
+  const graph = withOwn(graphPages(subjects.map((s) => ({ id: s.id, name: s.name ?? s.id, graph: s.graph, ...(s.oneLine ? { oneLine: s.oneLine } : {}) }))), me);
   return (
     <section className="tab ov-page" aria-labelledby="record-title">
       <ProjectHeader m={m} name={name} latest={latest} />

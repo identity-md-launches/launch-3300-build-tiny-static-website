@@ -204,7 +204,7 @@ export async function follow(req: TaggedRequest, completion: Completion | undefi
   }
   if (hasFiles && withFiles && completion) {
     try {
-      const f = isDeepGoal(req) ? await fetchGoalPage(jobId ?? goalIdOf(completion)) : await fetchResearchPage(req, completion, jobId, name);
+      const f = isDeepGoal(req) ? await fetchGoalPage(jobId ?? goalIdOf(completion), fetch, (t) => { if (rejectionOf(t) === null) parsePage(t, domainOfId(req.subject)); }) : await fetchResearchPage(req, completion, jobId, name);
       fileHash = f.hash ?? null;
       rejected = rejectionOf(f.text);
       if (rejected !== null) rejected ||= "The job found no single real project and gave no notes.";

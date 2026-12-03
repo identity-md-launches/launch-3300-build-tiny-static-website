@@ -16,8 +16,8 @@ import {
   oneLine,
   pageOfId,
   pagesPointingAt,
-  shortId,
-  usedBy,
+  usedByLinks,
+  whatOf,
   graphIdOf,
   type GraphPage,
   type LinkType,
@@ -106,9 +106,9 @@ export function Checklist({ page, openLines, subject }: { page: Page; openLines:
 
 /* ---------- Connections ---------- */
 
-export function Connections({ me, pages, openLines }: { me: GraphPage; pages: GraphPage[]; openLines: (ids: string[]) => void }) {
+export function Connections({ me, pages, openLines, loading = false }: { me: GraphPage; pages: GraphPage[]; openLines: (ids: string[]) => void; loading?: boolean }) {
   const rows = connectionRows(me, pages);
-  const users = usedBy(me.id, pages);
+  const users = usedByLinks(me.id, pages);
   if (!rows.length && !users.length) return null;
   return (
     <section className="ov-section connections" aria-labelledby="conn-title">
@@ -142,11 +142,15 @@ export function Connections({ me, pages, openLines }: { me: GraphPage; pages: Gr
             <dd>
               <ul className="conn-list">
                 {users.map((u) => (
-                  <li key={u.id}>
-                    <a href={subjectHref(u.id)}>{u.name}</a>
+                  <li key={u.page.id}>
+                    <a href={subjectHref(u.page.id)}>{u.page.name}</a>{" "}
+                    <a className="small" href={subjectHref(u.page.id, `line-${u.line}`)} title={`Open ${u.page.name}'s ${lineWord(u.line)}: it says it is ${LINK_WORDS[u.type]} this page`}>
+                      {lineWord(u.line)}
+                    </a>
                   </li>
                 ))}
               </ul>
+              {loading && <p className="small muted">Still reading other pages: more may appear.</p>}
             </dd>
           </div>
         )}
@@ -157,7 +161,8 @@ export function Connections({ me, pages, openLines }: { me: GraphPage; pages: Gr
 
 /* ---------- Home card rows ---------- */
 
-export function CardRows({ glance, used }: { glance: { controlled?: string; builtOn?: string } | undefined; used: number }) {
+/** `used`: null while other pages are still being read, so the count is not final. */
+export function CardRows({ glance, used }: { glance: { controlled?: string; builtOn?: string } | undefined; used: number | null }) {
   if (!glance) return <p className="card-rows-none small">Needs a rebuild</p>;
   return (
     <dl className="card-rows small">
@@ -171,7 +176,7 @@ export function CardRows({ glance, used }: { glance: { controlled?: string; buil
       </div>
       <div>
         <dt>Used by</dt>
-        <dd className="num">{used === 0 ? "No pages yet" : `${used} ${used === 1 ? "page" : "pages"}`}</dd>
+        <dd className="num">{used === null ? "Counting…" : used === 0 ? "No pages yet" : `${used} ${used === 1 ? "page" : "pages"}`}</dd>
       </div>
     </dl>
   );
@@ -181,7 +186,7 @@ export function CardRows({ glance, used }: { glance: { controlled?: string; buil
 
 const KIND_WORDS: Record<MapBox["kind"], string> = { app: "App", contract: "Contract", token: "Token", wallet: "Wallet", chain: "Chain", subject: "App", unknown: "" };
 
-export function MapView({ pages: live, focus, sample }: { pages: GraphPage[]; focus: string | null; sample: boolean }) {
+export function MapView({ pages: live, focus, sample, loading = false }: { pages: GraphPage[]; focus: string | null; sample: boolean; loading?: boolean }) {
   const pages = sample ? SAMPLE_PAGES : live;
   const [on, setOn] = useState<Set<LinkType>>(() => new Set(LINK_TYPES));
   const [picked, setPicked] = useState<string | null>(focus ? `s:${focus}` : null);
@@ -207,6 +212,11 @@ export function MapView({ pages: live, focus, sample }: { pages: GraphPage[]; fo
       </h1>
       <p className="lead">Who can change each app, and what it is built on. Click a box to see what it is.</p>
       {sample && <p className="warn">Sample data, to show how the map reads. Nothing here comes from the record.</p>}
+      {!sample && loading && (
+        <p className="small muted" role="status">
+          Reading the record: {withLinks.length} {withLinks.length === 1 ? "page" : "pages"} with connections so far.
+        </p>
+      )}
       {withLinks.length < 2 ? (
         <p className="small">
           {withLinks.length === 0 ? "No page has connections yet." : "Only one page has connections yet."} The map needs at least two. Pages get connections when they are rebuilt.{" "}
@@ -239,8 +249,8 @@ export function MapView({ pages: live, focus, sample }: { pages: GraphPage[]; fo
               <div className="map-canvas" style={{ width: layout.width, height: layout.height + 32 }}>
                 <div className="map-cols" aria-hidden="true" style={{ width: layout.width }}>
                   <span style={{ left: 16, width: layout.boxW }}>Who can change it</span>
-                  <span style={{ left: 16 + layout.boxW + 140, width: layout.boxW }}>Apps</span>
-                  <span style={{ left: 16 + 2 * (layout.boxW + 140), width: layout.boxW }}>What they're built on</span>
+                  <span style={{ left: 16 + (layout.width - 32 - layout.boxW) / 2, width: layout.boxW }}>Apps</span>
+                  <span style={{ left: layout.width - 16 - layout.boxW, width: layout.boxW }}>What they're built on</span>
                 </div>
                 <svg className="map-svg" width={layout.width} height={layout.height} viewBox={`0 0 ${layout.width} ${layout.height}`} role="presentation" aria-hidden="true">
                   <defs>
@@ -249,29 +259,24 @@ export function MapView({ pages: live, focus, sample }: { pages: GraphPage[]; fo
                     </marker>
                   </defs>
                   {layout.edges.map((e) => {
-                    const a = byKey.get(e.from);
-                    const b = byKey.get(e.to);
-                    if (!a || !b) return null;
-                    const leftward = b.x < a.x;
-                    const same = b.x === a.x;
-                    const x1 = same ? a.x + layout.boxW : leftward ? a.x : a.x + layout.boxW;
-                    const x2 = same ? b.x + layout.boxW : leftward ? b.x + layout.boxW : b.x;
-                    const y1 = a.y + layout.boxH / 2;
-                    const y2 = b.y + layout.boxH / 2;
-                    const mx = same ? x1 + 60 : (x1 + x2) / 2;
-                    const d = `M${x1} ${y1} C${mx} ${y1} ${mx} ${y2} ${x2} ${y2}`;
                     const hot = picked === e.from || picked === e.to;
                     return (
                       <g key={`${e.from}>${e.to}>${e.type}`} className={`map-edge${e.type === "unknown" ? " is-unknown" : ""}${hot ? " is-hot" : ""}`}>
-                        <path d={d} fill="none" markerEnd={e.type === "unknown" ? undefined : "url(#map-arrow)"} />
-                        {e.label && (
-                          <text x={mx} y={(y1 + y2) / 2 - 4} textAnchor="middle">
-                            {e.label}
-                          </text>
-                        )}
+                        <path d={e.d} fill="none" markerEnd={e.type === "unknown" ? undefined : "url(#map-arrow)"} />
                       </g>
                     );
                   })}
+                  {/* Labels after every arrow, each in its own lane, so no arrow crosses a label. */}
+                  {layout.edges.map((e) =>
+                    e.lw ? (
+                      <g key={`l:${e.from}>${e.to}>${e.type}`} className={`map-label${picked === e.from || picked === e.to ? " is-hot" : ""}`}>
+                        <rect x={e.lx - e.lw / 2} y={e.ly - e.lh / 2} width={e.lw} height={e.lh} rx={4} />
+                        <text x={e.lx} y={e.ly} textAnchor="middle" dominantBaseline="central">
+                          {e.label}
+                        </text>
+                      </g>
+                    ) : null,
+                  )}
                 </svg>
                 {layout.boxes.map((b) => (
                   <button
@@ -300,8 +305,8 @@ export function MapView({ pages: live, focus, sample }: { pages: GraphPage[]; fo
 
 function MapPanel({ box, pages, sample, onClose }: { box: MapBox; pages: GraphPage[]; sample: boolean; onClose: () => void }) {
   const page = box.subject ? pages.find((p) => p.id === box.subject) : pageOfId(box.id, pages);
-  const what = page && box.subject ? "" : pages.flatMap((p) => p.things).find((t) => t.id === box.id)?.what ?? "";
-  const users = box.subject ? usedBy(box.subject, pages) : pagesPointingAt(box.id, pages);
+  const what = whatOf(box.id, pages, box.subject);
+  const users = box.subject ? usedByLinks(box.subject, pages).map((u) => u.page) : pagesPointingAt(box.id, pages);
   const ref = useRef<HTMLElement>(null);
   useEffect(() => ref.current?.focus(), [box.key]);
   return (
@@ -314,9 +319,8 @@ function MapPanel({ box, pages, sample, onClose }: { box: MapBox; pages: GraphPa
           </svg>
         </button>
       </div>
-      <p className="mono small map-id" title={box.id}>
-        {box.subject ?? shortId(box.id)}
-      </p>
+      <p className="mono small map-id">{box.id}</p>
+      {box.subject && box.subject !== box.id && <p className="mono small map-id">Page: {box.subject}</p>}
       {what && <p>{what}</p>}
       <h3 className="small">{box.subject ? "Used by" : "Pages that use it"}</h3>
       {users.length ? (

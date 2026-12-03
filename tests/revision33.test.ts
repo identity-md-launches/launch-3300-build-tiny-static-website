@@ -221,7 +221,8 @@ describe("E15. the first screenshot, above the Summary", () => {
   it("sits above the Summary, only when the page job gave one, and nothing else new is shown", () => {
     const rec = read("src/Record.tsx");
     // Revision 36: the screenshots are the Gallery, still above the Summary.
-    expect(rec).toContain('{page && <Gallery m={m} latest={latest} name={name} />}\n          <div className="summary-col">\n            <Summary m={m} ui={ui} />');
+    // Revision 38: At a glance and the checklist sit between the screenshots and the Summary.
+    expect(rec).toContain('{page && <Gallery m={m} latest={latest} name={name} />}\n          {page && <AtAGlance page={page} openLines={ui.openLines} />}\n          {page && <Checklist page={page} openLines={ui.openLines} subject={m.subject.id} />}\n          <div className="summary-col">\n            <Summary m={m} ui={ui} />');
     expect(read("src/useActivity.ts")).toContain("const first = page.screenshots?.[0];");
   });
 });

@@ -158,7 +158,7 @@ function lineOf(s: SubjectSummary): string {
 }
 
 /** Used by counts for Home's cards, by subject id. */
-export const CardRowsContext = createContext<Map<string, number>>(new Map());
+export const CardRowsContext = createContext<{ counts: Map<string, number>; counting: boolean }>({ counts: new Map(), counting: false });
 
 export function ProjectCard({ s, items }: { s: SubjectSummary; items: Activity[] | null }) {
   const shot = useCardShot(s, items);
@@ -184,7 +184,7 @@ export function ProjectCard({ s, items }: { s: SubjectSummary; items: Activity[]
           <SaveStar id={s.id} name={s.name} />
         </div>
         <p className="pcard-line">{lineOf(s)}</p>
-        {s.hasPage && <CardRows glance={s.glance} used={used.get(s.id) ?? 0} />}
+        {s.hasPage && <CardRows glance={s.glance} used={used.counting && !used.counts.get(s.id) ? null : (used.counts.get(s.id) ?? 0)} />}
         <div className="pcard-foot">
           <CategoryChip category={s.category} />
           <PlayButton app={s.app} name={s.name} />

@@ -45,6 +45,27 @@ export function ToneMark({ tone }: { tone: string }) {
   return k ? <KindIcon kind={k} /> : <span className="dot" aria-hidden="true" />;
 }
 
+/**
+ * G23: The basics' status mark: an icon for every status, so a row's status reads as an icon at the far right with
+ * its words in the tooltip. The three kinds keep their icons; a checked link a tick, the project's own channel a link,
+ * a contradicted row a cross, an outdated or superseded one a clock, anything else a hollow circle.
+ */
+export function StatusGlyph({ tone, size = 16 }: { tone: string; size?: number }) {
+  const k = iconKind(tone);
+  if (k) return <KindIcon kind={k} size={size} />;
+  const path =
+    tone === "verified" ? <><circle cx="12" cy="12" r="8.5" /><path d="M8.2 12.3l2.6 2.6 5-5.3" /></>
+    : tone === "own" || tone === "linked" ? <><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" /><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" /></>
+    : tone === "contradicted" ? <><circle cx="12" cy="12" r="8.5" /><path d="M9 9l6 6M15 9l-6 6" /></>
+    : tone === "outdated" || tone === "superseded" ? <><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></>
+    : <><circle cx="12" cy="12" r="8.5" /><path d="M8.5 12h7" /></>;
+  return (
+    <svg className="kicon" viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      {path}
+    </svg>
+  );
+}
+
 /** The kind's icon before a badge's or count's text; nothing for any other tone (a channel label, contradicted…). */
 export function BadgeMark({ tone, size = 14 }: { tone: string; size?: number }) {
   const k = iconKind(tone);

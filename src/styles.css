@@ -1293,19 +1293,6 @@ a.x-open:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 
 .x-mark { display: inline-flex; align-items: center; vertical-align: -2px; margin-inline-start: 6px; color: var(--color-text-secondary); }
 .x-not-checked { font-size: var(--text-small); vertical-align: baseline; }
 .x-list { margin: 0; padding-inline-start: 1.25rem; display: grid; gap: var(--space-2); }
-/* 5. The basics: a plain list, label left and value right; pencil, then the status as a small mark at the end. */
-.ov-page .basics { border: 0; border-radius: 0; padding: 0; }
-.ov-page .basics h2 { font-size: var(--text-title); }
-.ov-page .basics th { width: 34%; font-size: var(--text-body); font-weight: 400; padding-top: var(--space-2); }
-.ov-page .basics .kf-value { text-align: end !important; padding-inline-end: var(--space-2) !important; }
-.ov-page .basics .kf-edit { width: 44px; }
-.ov-page .basics .kf-badge { width: 7.5rem; }
-.ov-page .basics .kf-badge .badge { background: none; border: 0; padding: 0; font-size: var(--text-small); color: var(--color-text-secondary); font-weight: 400; }
-@media (max-width: 40rem) {
-  .ov-page .basics th { width: 34%; font-size: var(--text-nav); }
-  .ov-page .basics .kf-badge { width: 22%; }
-  .ov-page .basics .kf-edit { width: 36px; }
-}
 /* 6. Ask the contract. */
 .ask-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
 .ask-card { border: 1px solid var(--color-border); border-radius: var(--radius-card); padding: var(--space-4); display: grid; gap: var(--space-3); min-width: 0; }
@@ -1387,24 +1374,10 @@ a.x-open:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 
   .list-tools .view-switch { flex: none; }
   .list-tools .list-sort { flex: 0 1 11rem; min-width: 0; margin-inline-start: auto; }
 }
-/* A thumbnail not read yet shows its number; its file is read only once it is selected. */
-.g-thumb-num { display: grid; place-items: center; width: 100%; height: 100%; font-size: var(--text-small); color: var(--color-text-secondary); }
+/* A thumbnail whose file is still being read: a quiet placeholder, never a number. */
+.g-thumb-wait { background: linear-gradient(90deg, var(--color-bg-subtle), var(--color-bg-hover), var(--color-bg-subtle)); }
 /* How it works: a step's lines open in place under it, as under a summary sentence. */
 .steps .rests-on { margin-block: var(--space-2) 0; }
-/* The basics on phones: label on the left, the value on the right, then the pencil and the status as a small mark at
-   the trailing edge (its words stay for screen readers and in its tooltip; a status with no mark keeps its words). */
-@media (max-width: 30rem) {
-  .ov-page .basics .kf-row { grid-template-columns: minmax(4.5rem, 0.75fr) minmax(0, 1.35fr) 36px minmax(24px, auto); align-items: start; column-gap: var(--space-2); padding: var(--space-2) 0; }
-  .ov-page .basics .kf-row > th { grid-area: 1 / 1; min-width: 0; overflow-wrap: break-word; padding-top: 6px !important; }
-  .ov-page .basics .kf-row > .kf-value { grid-area: 1 / 2; text-align: start !important; font-size: var(--text-nav); padding-top: 6px !important; }
-  .ov-page .basics .kf-row > .kf-edit { grid-area: 1 / 3; width: 36px; }
-  .ov-page .basics .kf-row > .kf-badge { grid-area: 1 / 4; width: auto; padding-top: 6px !important; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
-  .ov-page .basics .kf-badge .badge { min-height: 24px; min-width: 24px; justify-content: center; }
-  .ov-page .basics .kf-badge .badge:has(svg) .badge-text { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-  .ov-page .basics .kf-badge .badge:not(:has(svg)) { max-width: 4.5rem; font-size: 12px; line-height: 1.2; }
-  .ov-page .basics .kf-value .addr { display: inline-flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 0 var(--space-1); }
-}
-
 /* ---------- Explorer (revision 38) ---------- */
 .glance-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
 .glance-card { min-width: 0; }
@@ -1504,3 +1477,52 @@ a.x-open:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 
   .map-wrap { grid-template-columns: minmax(0, 1fr); }
   .map-panel { width: auto; }
 }
+
+/* ---------- G23. The basics: one grid at every width ----------
+   Fixed label track, one left-aligned value column, the pencil, then the status as an icon at the far right; its words
+   are its accessible name and show as a tooltip on hover and on keyboard focus. */
+.ov-page .basics { border: 0; border-radius: 0; padding: 0; }
+.ov-page .basics h2 { font-size: var(--text-title); }
+.ov-page .basics table, .ov-page .basics tbody { display: block; width: 100%; }
+.ov-page .basics .kf-row { display: grid; grid-template-columns: 9rem minmax(0, 1fr) 44px 32px; column-gap: var(--space-3); align-items: start; border-top: 1px solid var(--color-border); padding: var(--space-2) 0; }
+.ov-page .basics .kf-row > th, .ov-page .basics .kf-row > td { width: auto !important; min-width: 0; border-top: 0; padding: 0 !important; text-align: start !important; }
+.ov-page .basics .kf-row > th { grid-area: 1 / 1; font-size: var(--text-body); font-weight: 400; padding-top: 10px !important; overflow-wrap: break-word; hyphens: none; }
+.ov-page .basics .kf-row > .kf-value { grid-area: 1 / 2; font-size: var(--text-body); padding-top: 10px !important; text-align: start !important; overflow-wrap: anywhere; }
+.ov-page .basics .kf-row > .kf-edit { grid-area: 1 / 3; width: 44px !important; }
+.ov-page .basics .kf-row > .kf-badge { grid-area: 1 / 4; display: flex; justify-content: flex-end; padding-top: 6px !important; }
+.ov-page .basics .kf-details, .ov-page .basics .kf-panel { display: block; }
+.ov-page .basics .kf-details > td, .ov-page .basics .kf-panel > td { display: block; width: auto; }
+.ov-page .basics .kf-value .addr { display: inline-flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 0 var(--space-1); }
+.status-mark { position: relative; justify-content: center; min-width: 32px; min-height: 32px; padding: 0 !important; border-radius: 999px; background: none !important; }
+.status-mark .badge-text { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.status-mark:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.status-mark[data-tip]:hover::after, .status-mark[data-tip]:focus-visible::after {
+  content: attr(data-tip); position: absolute; inset-inline-end: 0; top: calc(100% + 4px); z-index: 5; width: max-content; max-width: 16rem;
+  padding: var(--space-1) var(--space-2); border-radius: var(--radius-control); background: var(--color-text); color: var(--color-bg);
+  font-size: var(--text-small); font-weight: 400; line-height: 1.4; text-align: start; white-space: normal; pointer-events: none;
+}
+.badge-verified.status-mark, .badge-proof.status-mark, .badge-proven.status-mark { color: var(--green-800); }
+.badge-own.status-mark, .badge-linked.status-mark, .badge-statement.status-mark { color: var(--blue-800); }
+.badge-claim.status-mark { color: var(--orange-800); }
+.badge-contradicted.status-mark { color: var(--red-800); }
+.badge-outdated.status-mark { color: var(--amber-800); }
+/* Official accounts: one line per account, its name and link, then its own small status chip. */
+.ov-page .basics .kf-accounts li { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--space-2); }
+.acct-chip { gap: 4px; min-height: 22px; padding: 0 var(--space-2); font-weight: 400; }
+/* Tokens: each token's chains, one line each: chain chip, short address, copy. */
+.tok-chains { list-style: none; margin: 2px 0 0; padding: 0; display: grid; gap: 2px; flex-basis: 100%; }
+.tok-chain-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-2); min-width: 0; }
+.tok-chain-none { font-style: italic; }
+@media (max-width: 30rem) {
+  .ov-page .basics .kf-row { grid-template-columns: 6.25rem minmax(0, 1fr) 36px 28px; column-gap: var(--space-2); }
+  .ov-page .basics .kf-row > th { font-size: var(--text-nav); }
+  .ov-page .basics .kf-row > .kf-value { font-size: var(--text-nav); }
+  .ov-page .basics .kf-row > .kf-edit { width: 36px !important; }
+  .ov-page .basics .kf-edit .pencil { width: 36px; height: 36px; }
+  .status-mark { min-width: 28px; min-height: 28px; }
+}
+/* Map labels: each in its own lane on its own arrow, over a plate so no other line runs through the words. */
+.map-label rect { fill: var(--color-bg); stroke: var(--color-border); stroke-width: 1; }
+.map-label text { font-size: 11px; fill: var(--color-text-secondary); }
+.map-label.is-hot rect { stroke: var(--color-accent-solid); }
+.map-label.is-hot text { fill: var(--color-text); }

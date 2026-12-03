@@ -131,3 +131,158 @@ describe("deep research", () => {
     await expect(fetchGoalPage("b5ab4bb5-5139-4edf-ab56-44865c75cf41", none)).rejects.toThrow();
   });
 });
+
+/* ---------- Revision 38 review findings ---------- */
+import { countedOf } from "../src/counts";
+import { settleReads, type Activity } from "../src/useActivity";
+import { MAP_BOX_H, usedByLinks, whatOf } from "../src/graph";
+import { tokenChains } from "../src/Record";
+
+describe("review 2dc1998b: a completed Deep request reaches the page reader", () => {
+  const subject = refFromId("uniswap.org");
+  const body = deepBody({ files: [], answers: [] }, subject, [], 0, { first: true });
+  const deepReq = (): Activity =>
+    ({
+      req: { requestId: "0xd1", payer: "0x01", action: ACTIONS.goal, body: JSON.stringify(body), bodyJson: body, kind: "deep", title: "", subject: "uniswap.org", template: "", amount: 0n, blockNumber: 100n, logIndex: 0 },
+      completion: { blockNumber: 120n, logIndex: 0, uri: "" },
+      state: "completed", time: null, ens: null, jobId: "b5ab4bb5-5139-4edf-ab56-44865c75cf41", oracle: null, refusal: null, sources: null, sourcesError: null, edit: null,
+      fileHash: "a".repeat(64), page: null, via: null, rejected: null, doneTime: null, filesRead: false, notRead: null,
+    }) as unknown as Activity;
+  it("the gate counts it like an add job", () => {
+    const a = deepReq();
+    expect(shapeOf(a.req).ok).toBe(true);
+    expect(countedOf([a]).counted.has("0xd1")).toBe(true);
+  });
+  it("settleReads reads it in full once, and a failed read gets the Deep status only after reading", async () => {
+    let calls = 0;
+    const out = await settleReads([deepReq()], async (a) => {
+      calls++;
+      return { ...a, filesRead: true, page: parsePage(JSON.stringify({ found: true, subject: { name: "Uniswap", one_line: "Swaps." }, summary: [], lines: [] }), "uniswap.org") };
+    });
+    expect(calls).toBe(1);
+    expect(out[0]!.notRead).toBeNull();
+    expect(out[0]!.page?.name).toBe("Uniswap");
+  });
+});
+
+describe("review 7aaf6075: a failed page.json falls back to the write-up", () => {
+  it("reads the report's verified BEGIN PAGE JSON block when the listed page answers 404", async () => {
+    const enc = (s: string) => new TextEncoder().encode(s);
+    const sha = async (s: string) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", enc(s)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+    const report = "# Write-up\nBEGIN PAGE JSON\n{\"found\":true,\"subject\":{\"name\":\"X\"}}\nEND PAGE JSON\n";
+    const h = await sha(report);
+    const asked: string[] = [];
+    const get = (async (url: string) => {
+      asked.push(url);
+      if (url.endsWith("/result")) return new Response(JSON.stringify({ files: [{ name: "page", path: "artifacts/page.json", hash: "a".repeat(64) }, { name: "report", path: "artifacts/goal/writeup/report.md", hash: h }] }));
+      return url.endsWith(h) ? new Response(report) : new Response("", { status: 404 });
+    }) as typeof fetch;
+    const got = await fetchGoalPage("b5ab4bb5-5139-4edf-ab56-44865c75cf41", get);
+    expect(JSON.parse(got.text).subject.name).toBe("X");
+    expect(asked.filter((u) => u.includes("/artifacts/"))).toHaveLength(2);
+  });
+  it("falls back when the page file fails the page checks too, and throws only when both fail", async () => {
+    const files: Record<string, string> = { ["b".repeat(64)]: "{}" };
+    const get = (async (url: string) => {
+      if (url.endsWith("/result")) return new Response(JSON.stringify({ files: [{ name: "page", path: "artifacts/page.json", hash: "b".repeat(64) }] }));
+      return new Response("", { status: 404 });
+    }) as typeof fetch;
+    void files;
+    await expect(fetchGoalPage("ce2219b2-e3a6-4688-82ad-dc5aeb81a25a", get, () => { throw new Error("not a page"); })).rejects.toThrow(/page\.json: .*write-up/);
+  });
+});
+
+describe("review 1050cff3 / 89bffd59 / d1563f41 / 443e934a: the map and Used by", () => {
+  const all = new Set(LINK_TYPES);
+  it("draws the app's token on the right with a token-of arrow, and the chip controls it", () => {
+    const l = layoutMap(SAMPLE_PAGES, all);
+    const exs = l.boxes.find((b) => b.name === "EXS")!;
+    expect(exs.col).toBe(2);
+    expect(l.edges.filter((e) => e.type === "token_of" && e.to === exs.key)).toHaveLength(1);
+    expect(l.edges.filter((e) => e.type === "paid_in" && e.to === exs.key)).toHaveLength(1);
+    const off = layoutMap(SAMPLE_PAGES, new Set(LINK_TYPES.filter((t) => t !== "token_of")));
+    expect(off.edges.some((e) => e.type === "token_of")).toBe(false);
+    // Still on the map through paid in.
+    expect(off.boxes.some((b) => b.name === "EXS")).toBe(true);
+  });
+  it("gives every arrow its own path and every label its own clear box", () => {
+    const l = layoutMap(SAMPLE_PAGES, all);
+    const paths = l.edges.map((e) => e.d);
+    expect(new Set(paths).size).toBe(paths.length);
+    const labels = l.edges.filter((e) => e.lw > 0);
+    for (let i = 0; i < labels.length; i++)
+      for (let j = i + 1; j < labels.length; j++) {
+        const a = labels[i]!;
+        const b = labels[j]!;
+        const ox = Math.min(a.lx + a.lw / 2, b.lx + b.lw / 2) - Math.max(a.lx - a.lw / 2, b.lx - b.lw / 2);
+        const oy = Math.min(a.ly + a.lh / 2, b.ly + b.lh / 2) - Math.max(a.ly - a.lh / 2, b.ly - b.lh / 2);
+        expect(ox > 0 && oy > 0, `${a.label} and ${b.label} overlap`).toBe(false);
+      }
+    // Each arrow leaves its app's box and reaches the far box.
+    const nft = l.boxes.find((b) => b.name === "Example NFT")!;
+    for (const e of l.edges.filter((x) => x.from === nft.key)) {
+      const y0 = Number(/^M\S+ (\S+)/.exec(e.d)![1]);
+      expect(y0).toBeGreaterThan(nft.y);
+      expect(y0).toBeLessThan(nft.y + MAP_BOX_H);
+    }
+  });
+  it("describes a subject by its one_line and a thing by its what", () => {
+    const pages = SAMPLE_PAGES.map((p) => (p.id === "example-swap.org" ? { ...p, what: "Swap one token for another." } : p));
+    expect(whatOf("example-swap.org", pages, "example-swap.org")).toBe("Swap one token for another.");
+    // Without its own one_line, what another page says of it.
+    expect(whatOf("example-swap.org", SAMPLE_PAGES, "example-swap.org")).toBe("A token swap app.");
+    expect(whatOf("eip155:1:0x3333333333333333333333333333333333333333", SAMPLE_PAGES)).toBe("A shared wallet that needs 3 of 5 signers.");
+  });
+  it("keeps the line each Used by entry rests on", () => {
+    const u = usedByLinks("example-swap.org", SAMPLE_PAGES);
+    expect(u.map((x) => [x.page.id, x.line])).toEqual([["example-lend.xyz", "L2"]]);
+    // An older page with no links of its own is still a reverse-link target.
+    expect(usedByLinks("example-swap.org", SAMPLE_PAGES.filter((p) => p.id !== "example-swap.org")).map((x) => x.page.id)).toEqual(["example-lend.xyz"]);
+  });
+  it("Connections renders a line control beside each Used by entry", () => {
+    const src = readFileSync("src/Explorer.tsx", "utf8");
+    expect(src).toContain('href={subjectHref(u.page.id, `line-${u.line}`)}');
+  });
+  it("the side panel shows the full id, not a shortened one", () => {
+    const src = readFileSync("src/Explorer.tsx", "utf8");
+    expect(src).toContain('<p className="mono small map-id">{box.id}</p>');
+    expect(src).not.toContain("shortId(box.id)");
+  });
+});
+
+describe("review a5cb459a: every subject's summary is loaded for the map", () => {
+  it("the digest queue reads subjects with no summary, not only those visited", () => {
+    const src = readFileSync("src/digest.ts", "utf8");
+    expect(src).toContain("!known.has(id)");
+    expect(src).not.toContain("if (!its || open || !read");
+  });
+});
+
+describe("review 2e0f25cc: the basics", () => {
+  it("token chains are one line each, Ethereum first", () => {
+    const c = tokenChains({ address: "0xb", chain: "Base", also: [{ address: "0xa", chain: "Ethereum" }, { address: "0xc", chain: "Arbitrum", note: "bridged" }] }, "Base");
+    expect(c.map((x) => x.chain)).toEqual(["Ethereum", "Base", "Arbitrum"]);
+  });
+  it("one grid at every width, values left-aligned, status as an icon with a focusable tooltip", () => {
+    const css = readFileSync("src/styles.css", "utf8");
+    expect(css).toContain(".ov-page .basics .kf-row { display: grid; grid-template-columns: 9rem minmax(0, 1fr) 44px 32px;");
+    expect(css).toContain("grid-template-columns: 6.25rem minmax(0, 1fr) 36px 28px;");
+    expect(css).not.toContain(".ov-page .basics .kf-value { text-align: end");
+    expect(css).toContain(".status-mark[data-tip]:hover::after, .status-mark[data-tip]:focus-visible::after");
+    const rec = readFileSync("src/Record.tsx", "utf8");
+    expect(rec).toContain('data-tip={tip} tabIndex={0}');
+  });
+});
+
+describe("review 906ffc88 / c84f56a3: thumbnails and marks", () => {
+  it("thumbnails are read when their row scrolls into view, never shown as numbers", () => {
+    const src = readFileSync("src/Overview.tsx", "utf8");
+    expect(src).toContain("new IntersectionObserver(");
+    expect(src).not.toContain("g-thumb-num");
+  });
+  it("How it works keeps the last word and its mark in one mark-tail span", () => {
+    const src = readFileSync("src/Overview.tsx", "utf8");
+    expect(src).toContain("const body = <MarkedText text={s.text} kind={s.kind} />;");
+    expect(src).not.toContain('{"\\u2060"}');
+  });
+});

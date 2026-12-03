@@ -234,7 +234,8 @@ describe("Tokens values (436ed92e, 11a41834)", () => {
     // One line per token: symbol in bold, purpose, the address linked with a small copy icon (revision 17, E16).
     expect(src).toContain('<strong className="tok-symbol">{t.symbol}</strong>');
     // Revision 19 (C10/C11): the address is the shared Addr, shortened, linked, with its copy icon and chain tag.
-    expect(src).toContain('{t.address && <Addr address={t.address} chain={chainOfAddress(t.address, t.chain, first ? chain : "")} url={t.url} />}');
+    // Revision 38 (G23): one line per chain, chain chip then the shared Addr (short, linked, copy icon).
+    expect(src).toContain('<Addr address={c.address} chain={c.chain} url={c.url} tag={false} />');
     expect(src).toMatch(/<span className="mono">\{shortHex\(address\)\}<\/span>[\s\S]*?<CopyIcon value=\{address\} \/>/);
   });
 });

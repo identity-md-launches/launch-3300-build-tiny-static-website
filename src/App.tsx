@@ -1095,7 +1095,7 @@ export default function App() {
   const items = useMemo(() => (allItems ? readable(allItems) : allItems), [allItems]);
   const unreadable = useMemo(() => unreadableBySubject(activity.items ?? []), [activity.items]);
   const readingFiles = !!subject && activity.items !== null && items === null;
-  const subjects = useMemo<Findable[]>(() => subjectSummaries(counted ?? [], digests, logos).map((s) => ({ id: s.id, main: s.main, contracts: s.contracts, ranked: s.ranked, name: s.name, ...(s.graph ? { graph: s.graph } : {}) })), [activity.items, digests, logos]);
+  const subjects = useMemo<Findable[]>(() => subjectSummaries(counted ?? [], digests, logos).map((s) => ({ id: s.id, main: s.main, contracts: s.contracts, ranked: s.ranked, name: s.name, ...(s.oneLine ? { oneLine: s.oneLine } : {}), ...(s.graph ? { graph: s.graph } : {}) })), [activity.items, digests, logos]);
   useEffect(() => {
     if (!subject && !route.docs && !route.wallet && !route.contributors && !route.map) document.title = HOME_TITLE;
   }, [subject, route.docs, route.wallet, route.contributors]);
@@ -1143,7 +1143,7 @@ export default function App() {
       </header>
       <main id="root-main" tabIndex={-1}>
         {route.map ? (
-          <MapView pages={graphPages(subjects.map((s) => ({ id: s.id, name: s.name ?? s.id, graph: s.graph })))} focus={route.map.focus} sample={route.map.sample} />
+          <MapView loading={busy || activity.loading || activity.items === null} pages={graphPages(subjects.map((s) => ({ id: s.id, name: s.name ?? s.id, graph: s.graph, ...(s.oneLine ? { oneLine: s.oneLine } : {}) })))} focus={route.map.focus} sample={route.map.sample} />
         ) : route.docs ? (
           <Docs quote={rebuildQuote} example={example} digests={digests} logos={logos} />
         ) : route.contributors ? (

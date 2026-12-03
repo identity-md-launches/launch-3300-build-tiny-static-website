@@ -516,8 +516,8 @@ export function Home({ items, error, loading, retrying, cached, digests, logos, 
   // Used by on each card: how many other pages' links point at it (src/graph.ts).
   const usedCounts = useMemo(() => {
     const pages = graphPages(all);
-    return new Map(all.map((s) => [s.id, usedBy(s.id, pages).length] as const));
-  }, [all]);
+    return { counts: new Map(all.map((s) => [s.id, usedBy(s.id, pages).length] as const)), counting: busy || (reading?.size ?? 0) > 0 };
+  }, [all, busy, reading]);
   const shown = sortProjects(filtered, sort, facts);
   // Reads still under way can add a contract to the list or mark a page out of date.
   const pendingReads = !!busy;

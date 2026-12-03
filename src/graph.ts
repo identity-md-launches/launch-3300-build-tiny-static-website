@@ -198,6 +198,8 @@ export interface GraphPage {
   contracts: string[];
   /** who_controls_it is missing or "Not checked yet.". */
   controlUnknown: boolean;
+  /** The page's one_line, shown as the app's description in the map's side panel. */
+  what?: string;
 }
 
 /**
@@ -225,6 +227,33 @@ export function usedBy(subjectId: string, pages: GraphPage[]): GraphPage[] {
   const me = pages.find((p) => p.id === subjectId);
   const own = me ? ownIds(me) : new Set([graphIdOf(subjectId)]);
   return pages.filter((p) => p.id !== subjectId && p.links.some((l) => l.from !== l.to && own.has(l.to) && (l.from === graphIdOf(p.id) || ownIds(p).has(l.from))));
+}
+
+/** One Used by entry: the other page, and the line of its own that ties it to this subject (its first such link). */
+export interface UsedByEntry {
+  page: GraphPage;
+  line: string;
+  type: LinkType;
+}
+/** usedBy with the evidence: for each other page, the line of its link that points at this subject or its things. */
+export function usedByLinks(subjectId: string, pages: GraphPage[]): UsedByEntry[] {
+  const me = pages.find((p) => p.id === subjectId);
+  const own = me ? ownIds(me) : new Set([graphIdOf(subjectId)]);
+  const out: UsedByEntry[] = [];
+  for (const p of pages) {
+    if (p.id === subjectId) continue;
+    const pOwn = ownIds(p);
+    const l = p.links.find((x) => x.from !== x.to && own.has(x.to) && (x.from === graphIdOf(p.id) || pOwn.has(x.from)));
+    if (l) out.push({ page: p, line: l.line, type: l.type });
+  }
+  return out;
+}
+
+/** The description of a graph id: the page's own one_line when it is a subject, else what a page says of the thing. */
+export function whatOf(id: string, pages: GraphPage[], subject?: string): string {
+  const page = subject ? pages.find((p) => p.id === subject) : undefined;
+  if (page?.what) return page.what;
+  return pages.flatMap((p) => p.things).find((t) => t.id === id && t.what)?.what ?? "";
 }
 
 /** The pages whose links point at this thing id. */
@@ -275,6 +304,13 @@ export interface MapEdge {
   to: string;
   type: LinkType | "unknown";
   label: string;
+  /** The SVG path: from a port on the app's box, through the label's own lane, to a port on the far box. */
+  d: string;
+  /** The label's box (centre x, centre y, width, height), clear of every other label; width 0 when unlabelled. */
+  lx: number;
+  ly: number;
+  lw: number;
+  lh: number;
 }
 export interface MapLayout {
   boxes: MapBox[];
@@ -288,7 +324,12 @@ export interface MapLayout {
 export const MAP_BOX_W = 200;
 export const MAP_BOX_H = 44;
 const GAP_Y = 14;
-const COL_GAP = 140;
+const COL_GAP = 160;
+/** A label's height and the gap kept between two labels in one gutter. */
+export const MAP_LABEL_H = 16;
+const LABEL_GAP = 4;
+/** A label's width: about 6.4 px a character at the map's 11 px label size, plus padding. */
+export const labelWidth = (text: string) => Math.ceil(text.length * 6.4) + 10;
 const PAD = 16;
 
 /**
@@ -299,40 +340,58 @@ const PAD = 16;
  */
 export function layoutMap(pages: GraphPage[], on: Set<LinkType>): MapLayout {
   const subjects = pages.filter((p) => p.links.length > 0).sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
-  const subjectBox = new Map<string, MapBox>();
   const boxes: MapBox[] = [];
-  const edges: MapEdge[] = [];
+  type Raw = { from: string; to: string; type: LinkType | "unknown"; label: string };
+  const raw: Raw[] = [];
   subjects.forEach((p, i) => {
-    const b: MapBox = { key: `s:${p.id}`, id: graphIdOf(p.id), col: 1, name: p.name, kind: "subject", x: 0, y: i, subject: p.id };
-    subjectBox.set(p.id, b);
-    boxes.push(b);
+    boxes.push({ key: `s:${p.id}`, id: graphIdOf(p.id), col: 1, name: p.name, kind: "subject", x: 0, y: i, subject: p.id });
   });
   const side = new Map<string, { box: MapBox; rows: number[] }>();
+  const sideBox = (key: string, id: string, col: 0 | 2, p: GraphPage, row: number, kind?: ThingKind) => {
+    const cur = side.get(key);
+    if (cur) {
+      if (!cur.rows.includes(row)) cur.rows.push(row);
+      return;
+    }
+    side.set(key, { box: { key, id, col, name: nameOf(id, p.things, pages), kind: kind ?? p.things.find((t) => t.id === id)?.kind ?? "app", x: 0, y: 0 }, rows: [row] });
+  };
+  const addEdge = (e: Raw) => {
+    if (!raw.some((x) => x.from === e.from && x.to === e.to && x.type === e.type)) raw.push(e);
+  };
   subjects.forEach((p, row) => {
+    const self = graphIdOf(p.id);
     const own = ownIds(p);
+    // The app's tokens: the far end of each token_of link. They are the app's own, but still boxes of their own on
+    // the right, so "token of" and "paid in" have somewhere to point.
+    const tokens = new Set<string>();
+    for (const l of p.links) {
+      if (l.type !== "token_of") continue;
+      const tok = own.has(l.to) && l.from !== self ? l.from : l.to !== self ? l.to : null;
+      if (tok && tok !== self) tokens.add(tok);
+    }
     let left = 0;
     for (const l of p.links) {
-      if (!on.has(l.type) || !own.has(l.from) || own.has(l.to)) continue;
+      if (!on.has(l.type)) continue;
+      let to: string;
+      if (l.type === "token_of") {
+        to = own.has(l.to) && l.from !== self ? l.from : l.to;
+        if (to === self) continue;
+      } else {
+        if (!own.has(l.from) || (own.has(l.to) && !tokens.has(l.to))) continue;
+        to = l.to;
+      }
       const col: 0 | 2 = CONTROL_TYPES.includes(l.type) ? 0 : 2;
       if (col === 0) left++;
-      const target = pageOfId(l.to, subjects.filter((x) => x.id !== p.id));
-      const key = target ? `s:${target.id}` : `${col}:${l.to}`;
+      const target = l.type === "token_of" ? undefined : pageOfId(to, subjects.filter((x) => x.id !== p.id));
+      const key = target ? `s:${target.id}` : `${col}:${to}`;
       // Another subject already in the middle column: the arrow runs to its box.
-      if (!target) {
-        const cur = side.get(key);
-        if (cur) cur.rows.push(row);
-        else
-          side.set(key, {
-            box: { key, id: l.to, col, name: nameOf(l.to, p.things, pages), kind: p.things.find((t) => t.id === l.to)?.kind ?? "app", x: 0, y: 0 },
-            rows: [row],
-          });
-      }
-      if (!edges.some((e) => e.from === `s:${p.id}` && e.to === key && e.type === l.type)) edges.push({ from: `s:${p.id}`, to: key, type: l.type, label: LINK_WORDS[l.type] });
+      if (!target) sideBox(key, to, col, p, row, tokens.has(to) ? (p.things.find((t) => t.id === to)?.kind ?? "token") : undefined);
+      addEdge({ from: `s:${p.id}`, to: key, type: l.type, label: LINK_WORDS[l.type] });
     }
     if (p.controlUnknown && left === 0) {
       const key = `u:${p.id}`;
       side.set(key, { box: { key, id: "", col: 0, name: "not checked yet", kind: "unknown", x: 0, y: 0 }, rows: [row] });
-      edges.push({ from: `s:${p.id}`, to: key, type: "unknown", label: "" });
+      addEdge({ from: `s:${p.id}`, to: key, type: "unknown", label: "" });
     }
   });
   const cols: MapBox[][] = [[], [], []];
@@ -344,18 +403,104 @@ export function layoutMap(pages: GraphPage[], on: Set<LinkType>): MapLayout {
       .sort((a, b) => mean(a.rows) - mean(b.rows) || a.box.name.localeCompare(b.box.name) || a.box.key.localeCompare(b.box.key))
       .map((s) => s.box);
   }
-  const rows = Math.max(1, ...cols.map((c) => c.length));
-  const height = PAD * 2 + rows * MAP_BOX_H + (rows - 1) * GAP_Y;
-  cols.forEach((list, c) => {
-    const h = list.length * MAP_BOX_H + Math.max(0, list.length - 1) * GAP_Y;
-    const top = PAD + (height - PAD * 2 - h) / 2;
-    list.forEach((b, i) => {
-      b.col = c as 0 | 1 | 2;
-      b.x = PAD + c * (MAP_BOX_W + COL_GAP);
-      b.y = Math.round(top + i * (MAP_BOX_H + GAP_Y));
+  const place = (height: number) =>
+    cols.forEach((list, c) => {
+      const h = list.length * MAP_BOX_H + Math.max(0, list.length - 1) * GAP_Y;
+      const top = PAD + (height - PAD * 2 - h) / 2;
+      list.forEach((b, i) => {
+        b.col = c as 0 | 1 | 2;
+        b.x = PAD + c * (MAP_BOX_W + COL_GAP);
+        b.y = Math.round(top + i * (MAP_BOX_H + GAP_Y));
+      });
     });
-  });
+  const rows = Math.max(1, ...cols.map((c) => c.length));
+  let height = PAD * 2 + rows * MAP_BOX_H + (rows - 1) * GAP_Y;
+  // The labels of one gutter are stacked with a gap between them; a map with many labels grows taller to fit them.
+  const perGutter = [0, 0];
+  for (const e of raw) if (e.label) perGutter[e.to.startsWith("0:") ? 0 : 1]!++;
+  height = Math.max(height, PAD * 2 + Math.max(...perGutter) * (MAP_LABEL_H + LABEL_GAP));
+  place(height);
+  const byKey = new Map(cols.flat().map((b) => [b.key, b] as const));
+  const edges = routeEdges(raw, byKey, height);
   return { boxes: cols.flat(), edges, width: PAD * 2 + 3 * MAP_BOX_W + 2 * COL_GAP, height, boxW: MAP_BOX_W, boxH: MAP_BOX_H };
+}
+
+/**
+ * Each arrow gets its own ports and its own label lane. Ports: the arrows leaving or entering one side of a box are
+ * spread down that side in the order of the box at their other end, so two arrows between the same boxes never share
+ * a path. Lanes: every label of a gutter sits at the gutter's centre, at the height between its two ports, pushed
+ * down (then back up from the bottom) until it clears the label above it. The arrow runs through its label's lane as
+ * a short straight run, so the label reads on its own arrow and the arrow stays traceable to both boxes.
+ */
+function routeEdges(raw: { from: string; to: string; type: LinkType | "unknown"; label: string }[], byKey: Map<string, MapBox>, height: number): MapEdge[] {
+  type G = { e: (typeof raw)[number]; a: MapBox; b: MapBox; sideA: "l" | "r"; sideB: "l" | "r"; gutter: 0 | 1; y1: number; y2: number };
+  const gs: G[] = [];
+  for (const e of raw) {
+    const a = byKey.get(e.from);
+    const b = byKey.get(e.to);
+    if (!a || !b) continue;
+    const leftward = b.x < a.x;
+    const same = b.x === a.x;
+    gs.push({ e, a, b, sideA: leftward ? "l" : "r", sideB: leftward || same ? "r" : "l", gutter: leftward ? 0 : 1, y1: 0, y2: 0 });
+  }
+  // Ports: on each box side, the arrows in order of the other end's height, then by type.
+  const ports = new Map<string, { g: G; end: "a" | "b" }[]>();
+  for (const g of gs) {
+    for (const end of ["a", "b"] as const) {
+      const box = end === "a" ? g.a : g.b;
+      const k = `${box.key}|${end === "a" ? g.sideA : g.sideB}`;
+      ports.set(k, [...(ports.get(k) ?? []), { g, end }]);
+    }
+  }
+  for (const list of ports.values()) {
+    list.sort((p, q) => {
+      const op = p.end === "a" ? p.g.b : p.g.a;
+      const oq = q.end === "a" ? q.g.b : q.g.a;
+      return op.y - oq.y || p.g.e.type.localeCompare(q.g.e.type) || p.g.e.to.localeCompare(q.g.e.to);
+    });
+    list.forEach((p, i) => {
+      const box = p.end === "a" ? p.g.a : p.g.b;
+      const y = Math.round(box.y + (MAP_BOX_H * (i + 1)) / (list.length + 1));
+      if (p.end === "a") p.g.y1 = y;
+      else p.g.y2 = y;
+    });
+  }
+  const out = new Map<G, MapEdge>();
+  for (const gutter of [0, 1] as const) {
+    const list = gs.filter((g) => g.gutter === gutter && g.e.label).sort((p, q) => (p.y1 + p.y2) / 2 - (q.y1 + q.y2) / 2 || p.e.from.localeCompare(q.e.from) || p.e.type.localeCompare(q.e.type));
+    const ys = list.map((g) => (g.y1 + g.y2) / 2);
+    const step = MAP_LABEL_H + LABEL_GAP;
+    for (let i = 0; i < ys.length; i++) {
+      ys[i] = Math.max(ys[i]!, PAD / 2 + MAP_LABEL_H / 2);
+      if (i > 0) ys[i] = Math.max(ys[i]!, ys[i - 1]! + step);
+    }
+    for (let i = ys.length - 1; i >= 0; i--) {
+      const max = i === ys.length - 1 ? height - PAD / 2 - MAP_LABEL_H / 2 : ys[i + 1]! - step;
+      ys[i] = Math.min(ys[i]!, max);
+    }
+    list.forEach((g, i) => {
+      const gx = PAD + MAP_BOX_W + gutter * (MAP_BOX_W + COL_GAP);
+      const lw = labelWidth(g.e.label);
+      const ly = Math.round(ys[i]!);
+      out.set(g, edgeOf(g, gx + COL_GAP / 2, ly, lw));
+    });
+  }
+  return gs.map((g) => out.get(g) ?? edgeOf(g, PAD + MAP_BOX_W + g.gutter * (MAP_BOX_W + COL_GAP) + COL_GAP / 2, Math.round((g.y1 + g.y2) / 2), 0));
+}
+
+function edgeOf(g: { e: { from: string; to: string; type: LinkType | "unknown"; label: string }; a: MapBox; b: MapBox; sideA: "l" | "r"; sideB: "l" | "r"; y1: number; y2: number }, lx: number, ly: number, lw: number): MapEdge {
+  const x1 = g.sideA === "l" ? g.a.x : g.a.x + MAP_BOX_W;
+  const x2 = g.sideB === "l" ? g.b.x : g.b.x + MAP_BOX_W;
+  const dir = g.sideA === "l" ? -1 : 1;
+  // The label's run, entered from the app's side.
+  const half = lw / 2;
+  const inX = lx - dir * half;
+  const outX = lx + dir * half;
+  const c1 = (x1 + inX) / 2;
+  const same = g.a.x === g.b.x;
+  const c2 = same ? outX + dir * 30 : (outX + x2) / 2;
+  const d = `M${x1} ${g.y1} C${c1} ${g.y1} ${c1} ${ly} ${inX} ${ly} L${outX} ${ly} C${c2} ${ly} ${c2} ${g.y2} ${x2} ${g.y2}`;
+  return { from: g.e.from, to: g.e.to, type: g.e.type, label: g.e.label, d, lx, ly, lw, lh: lw ? MAP_LABEL_H : 0 };
 }
 
 /** One line of text, cut at a word near `max` characters, with an ellipsis when cut. */

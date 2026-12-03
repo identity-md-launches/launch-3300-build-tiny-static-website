@@ -214,6 +214,11 @@ const KINDS = new Set(["add", "changes", "source", "edit"]);
 const NO: Shape = { ok: false, legacy: false, why: WHY.template };
 const BADSUBJECT: Shape = { ok: false, legacy: false, why: WHY.subject };
 const LEGACY: Shape = { ok: false, legacy: true, why: WHY.unadopted };
+/** The tag kinds whose result is a page: a job ("add") and a Deep research goal ("deep"), read and gated alike. */
+const PAGE_KINDS = new Set(["add", "deep"]);
+const isPageKind = (kind: string) => PAGE_KINDS.has(kind);
+/** Every tag kind the gate judges: the job kinds and the Deep goal. */
+const GATED = new Set([...KINDS, "deep"]);
 
 /** Every index of `needle` in `hay`. */
 const indexes = (hay: string, needle: string) => {
@@ -414,7 +419,7 @@ export function doneBefore(x: Countable, a: Countable): boolean {
 export function firstNamedBlock(reqs: { subject: string; kind: string; bodyJson: Record<string, unknown> | null; blockNumber?: bigint }[]): bigint | null {
   let first: bigint | null = null;
   for (const r of reqs) {
-    if (r.blockNumber === undefined || (first !== null && r.blockNumber >= first) || !KINDS.has(r.kind)) continue;
+    if (r.blockNumber === undefined || (first !== null && r.blockNumber >= first) || !GATED.has(r.kind)) continue;
     const s = shapeOf(r);
     if (s.ok && s.named) first = r.blockNumber;
   }
@@ -443,7 +448,9 @@ const hostOf = (url: string) => {
  * read so far; its page is read in full, and judged again, before it is shown.
  */
 export function countedOf(items: Countable[], opts: { firstNamed?: bigint | null } = {}): { counted: Set<string>; reasons: Map<string, string> } {
-  const results = items.filter((a) => KINDS.has(a.req.kind));
+  // A Deep goal is a page request like an "add" job: the same earlier-result and channel rules apply to it, and a
+  // later job may cite its result as an earlier result.
+  const results = items.filter((a) => GATED.has(a.req.kind));
   const shapes = new Map(results.map((a) => [a.req.requestId, shapeOf(a.req)] as const));
   const ok = new Set(results.filter((a) => shapes.get(a.req.requestId)!.ok).map((a) => a.req.requestId));
   // The first block at which a job named an instruction file (over every request the scan found when the caller
@@ -481,7 +488,7 @@ export function countedOf(items: Countable[], opts: { firstNamed?: bigint | null
       if (!a.fileHash) continue;
       const by = results.some((r) => {
         const s = shapes.get(r.req.requestId)!;
-        return r !== a && ok.has(r.req.requestId) && r.req.kind === "add" && r.req.subject === a.req.subject && s.ok && s.priorHashes.includes(a.fileHash!) && doneBefore(a, r);
+        return r !== a && ok.has(r.req.requestId) && isPageKind(r.req.kind) && r.req.subject === a.req.subject && s.ok && s.priorHashes.includes(a.fileHash!) && doneBefore(a, r);
       });
       if (by) adopted.add(id);
     }
@@ -496,13 +503,13 @@ export function countedOf(items: Countable[], opts: { firstNamed?: bigint | null
       const own = domainOfId(a.req.subject);
       // Accounts a counted page of the subject listed before this request was sent: never the page being checked.
       // A rebuild may also rely on an older page it lists among its earlier results (it adopts it, rule 4).
-      const earlier = results.filter((x) => x !== a && (counts(x.req.requestId) || (s.kind === "add" && legacy.has(x.req.requestId) && !!x.fileHash && s.priorHashes.includes(x.fileHash))) && x.req.kind === "add" && x.req.subject === a.req.subject && doneBefore(x, a));
+      const earlier = results.filter((x) => x !== a && (counts(x.req.requestId) || (s.kind === "add" && legacy.has(x.req.requestId) && !!x.fileHash && s.priorHashes.includes(x.fileHash))) && isPageKind(x.req.kind) && x.req.subject === a.req.subject && doneBefore(x, a));
       const listed = new Set(earlier.flatMap((p) => (p.page?.channels ?? []).map((c) => channelKey(c.url))).filter(Boolean));
       // An older page this rebuild adopts, whose file is not read yet: it is read only once something counts it, so
       // the channel rule waits for it instead of refusing the rebuild that adopts it (settleReads reads it and judges
       // again). Without this, the first named rebuild of imd.fun and the older pages it adopts never counted.
       const unreadEarlier = earlier.some((x) => legacy.has(x.req.requestId) && !!x.fileHash && !x.page);
-      const pagesRead = results.some((x) => x.req.subject === a.req.subject && x.req.kind === "add" && x.fileHash);
+      const pagesRead = results.some((x) => x.req.subject === a.req.subject && isPageKind(x.req.kind) && x.fileHash);
       const badChannel = s.channels.find((u) => {
         const h = hostOf(u);
         if (own && h && sameSite(h, own)) return false;

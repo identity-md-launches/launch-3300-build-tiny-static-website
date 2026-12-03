@@ -126,8 +126,9 @@ export interface DigestState {
 }
 
 /**
- * Writes a subject's digest whenever its files are read (its page is opened). The home page reads no subject's files
- * by itself: only retry() (a visitor's Try again) starts a read, through one DigestQueue.
+ * Writes a subject's digest whenever its files are read (its page is opened), and reads, through one DigestQueue of
+ * DIGEST_CONCURRENCY, every subject that has no summary yet or an out-of-date one (revision 38: the map and Used by
+ * need every page's links), plus the subjects a visitor asks to read again with Try again.
  */
 export function useDigests(items: Activity[] | null, subject: string | null, readSubject?: (id: string) => Promise<Activity[]>, all: Activity[] | null = items): DigestState {
   const [state, setState] = useState<{ digests: Map<string, Digest>; logos: Map<string, string> }>({ digests: new Map(), logos: new Map() });
@@ -189,11 +190,13 @@ export function useDigests(items: Activity[] | null, subject: string | null, rea
   const queue = useRef<DigestQueue | null>(null);
   const plan = () => {
     const { items: its, subject: open, readSubject: read, loaded: ready } = ctx.current;
-    if (!its || open || !read || !ready || !queue.current) return;
-    // Read: subjects asked for with Try again, and every row whose digest (stored here or published with the site)
-    // was taken before a newer counted result, so a home row never stays behind its project's page.
+    if (!its || !read || !ready || !queue.current) return;
+    // Read: subjects asked for with Try again, every subject with no summary yet (stored here or published with the
+    // site), and every row whose summary was taken before a newer counted result. The map, Home's Used by counts and
+    // Connections describe the whole public record, so every subject's summary is loaded, through this one bounded
+    // queue, whatever pages this browser has opened. The open subject is read by its page itself.
     const known = withPublished(latest.current.digests, its);
-    const want = digestQueue(its, known).filter((id) => wanted.current.has(id) || (known.has(id) && !isCurrent(known.get(id)!, its.filter((a) => a.req.subject === id))));
+    const want = digestQueue(its, known).filter((id) => id !== open && (wanted.current.has(id) || !known.has(id) || !isCurrent(known.get(id)!, its.filter((a) => a.req.subject === id))));
     queue.current.plan(want.filter((id) => tried.current.get(id) !== sigOf(its, id)));
   };
   queue.current ??= new DigestQueue(

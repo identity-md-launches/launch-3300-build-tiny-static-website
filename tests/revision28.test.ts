@@ -62,9 +62,9 @@ describe("digests (bb454360)", () => {
     expect(digests.get("a.org")!.open).toBeUndefined();
     expect(digests.get("a.org")!.launched).toBeUndefined();
   });
-  it("the home page reads a record only when asked or when its row is behind a newer counted result (revision 31, D17)", () => {
+  it("reads a record when asked, when its summary is missing, or when its row is behind a newer counted result (revision 38: the map and Used by need every page)", () => {
     const src = readFileSync("src/digest.ts", "utf8");
-    expect(src).toContain("wanted.current.has(id) || (known.has(id) && !isCurrent(known.get(id)!, its.filter((a) => a.req.subject === id)))");
+    expect(src).toContain("id !== open && (wanted.current.has(id) || !known.has(id) || !isCurrent(known.get(id)!, its.filter((a) => a.req.subject === id)))");
   });
 });
 
@@ -73,7 +73,8 @@ describe("Find a project keeps focus (5b1a2a89)", () => {
     const src = readFileSync("src/Home.tsx", "utf8");
     expect(src).not.toContain("<ListTools ");
     expect(src).not.toContain("find-project");
-    expect(src.match(/<ListFilter /g)!.length).toBe(1);
+    // Revision 38 (G22): the category chips are the one filter row; no second filter control.
+    expect(src.match(/<ListFilter /g)).toBeNull();
     expect(src.match(/<ListSort /g)!.length).toBe(1);
   });
 });

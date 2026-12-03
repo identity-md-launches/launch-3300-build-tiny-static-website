@@ -73,15 +73,15 @@ type ShotState = ShotRead | "failed" | "reading" | undefined;
 
 /**
  * 2. One large image, its caption, "1 of 4" and the address it was captured from, then a row of thumbnails. A thumbnail
- * or the arrow keys change the image. Only the image shown is read: the first usable file up front, and any other only
- * once a visitor selects it (a thumbnail shows its number until its file has been read). A 1 by 1 placeholder or a
+ * or the arrow keys change the image. The image shown is read up front; the others are read when the thumbnail row
+ * scrolls into view, so each thumbnail shows its image (a quiet placeholder while its file is read). A 1 by 1 placeholder or a
  * file that fails a check is left out, and the next slot is read in its place.
  */
 export function Gallery({ m, latest, name }: { m: RecordModel; latest: Activity | undefined; name: string }) {
   const listed = listedShots(m.page, latest);
   const key = latest ? `${latest.req.requestId}:${listed.map((s) => s.slot).join(",")}` : "";
   const [reads, setReads] = useState<{ key: string; by: Map<number, ShotState> }>({ key: "", by: new Map() });
-  const [at, setAt] = useState(0);
+  const [sel, setSel] = useState<number | null>(null);
   const frame = useRef<HTMLDivElement>(null);
   /** The slots asked for under the current key: each file is read at most once. */
   const asked = useRef<{ key: string; slots: Set<number> }>({ key: "", slots: new Set() });
@@ -92,44 +92,70 @@ export function Gallery({ m, latest, name }: { m: RecordModel; latest: Activity 
       live.current = false;
     };
   }, []);
-  useEffect(() => setAt(0), [key]);
+  useEffect(() => setSel(null), [key]);
   const by = reads.key === key ? reads.by : new Map<number, ShotState>();
   const shown = listed.filter((s) => {
     const r = by.get(s.slot);
     return r === undefined || r === "reading" || (r !== "failed" && !!r.url);
   });
-  const i = Math.min(at, Math.max(0, shown.length - 1));
+  // The selected screenshot is kept by slot, so a thumbnail left out after its read fails never moves the selection.
+  const i = Math.max(0, sel === null ? 0 : shown.findIndex((s) => s.slot === sel));
   const curSlot = shown[i]?.slot ?? null;
-  // Read the slot shown (the first one on arrival), and only that one.
-  useEffect(() => {
-    if (!key || !latest?.completion || curSlot === null) return;
+  /** Reads one slot through the verified fetch, once per key. */
+  const readSlot = (slot: number) => {
+    if (!key || !latest?.completion) return;
     if (asked.current.key !== key) asked.current = { key, slots: new Set() };
-    if (asked.current.slots.has(curSlot)) return;
-    asked.current.slots.add(curSlot);
+    if (asked.current.slots.has(slot)) return;
+    asked.current.slots.add(slot);
     const put = (st: ShotState) =>
       live.current &&
       setReads((r) => {
         const next = new Map(r.key === key ? r.by : []);
-        next.set(curSlot, st);
+        next.set(slot, st);
         return { key, by: next };
       });
     put("reading");
     const jobId = latest.via?.jobId ?? latest.jobId ?? null;
-    fetchShot(latest.req, latest.completion, jobId, curSlot).then(
+    fetchShot(latest.req, latest.completion, jobId, slot).then(
       (r) => put(r),
       (e: unknown) => {
-        console.warn(`Screenshot ${curSlot} could not be read:`, e instanceof Error ? e.message : e);
+        console.warn(`Screenshot ${slot} could not be read:`, e instanceof Error ? e.message : e);
         put("failed");
       },
     );
+  };
+  // Read the slot shown (the first one on arrival).
+  useEffect(() => {
+    if (curSlot !== null) readSlot(curSlot);
     // The key names the request and its slots; the objects behind it are replaced on every refresh.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, curSlot]);
+  // G26: when the thumbnail row scrolls into view, every listed screenshot is read, so the thumbnails show the images.
+  const thumbs = useRef<HTMLDivElement>(null);
+  const hasThumbs = shown.length > 1;
+  useEffect(() => {
+    const el = thumbs.current;
+    if (!el || !key) return;
+    const readAll = () => listed.forEach((s) => readSlot(s.slot));
+    if (typeof IntersectionObserver === "undefined") {
+      readAll();
+      return;
+    }
+    const io = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) {
+        io.disconnect();
+        readAll();
+      }
+    }, { rootMargin: "200px 0px" });
+    io.observe(el);
+    return () => io.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, hasThumbs]);
   if (!listed.length || !shown.length) return null;
   const cur = shown[i]!;
   const read = by.get(cur.slot);
   const img = read && read !== "failed" && read !== "reading" ? read : null;
-  const go = (n: number) => setAt((n + shown.length) % shown.length);
+  const go = (n: number) => setSel(shown[(n + shown.length) % shown.length]!.slot);
   const onKey = (e: KeyboardEvent) => {
     if (shown.length < 2) return;
     if (e.key === "ArrowRight") {
@@ -156,13 +182,13 @@ export function Gallery({ m, latest, name }: { m: RecordModel; latest: Activity 
         )}
       </p>
       {shown.length > 1 && (
-        <div className="g-thumbs" role="group" aria-label="Choose a screenshot">
+        <div className="g-thumbs" ref={thumbs} role="group" aria-label="Choose a screenshot">
           {shown.map((s, j) => {
             const r = by.get(s.slot);
             const u = r && r !== "failed" && r !== "reading" ? r.url : null;
             return (
               <button key={s.slot} type="button" className="g-thumb" aria-pressed={j === i} aria-label={`Screenshot ${j + 1} of ${shown.length}${s.caption ? `: ${s.caption}` : ""}`} onClick={() => go(j)}>
-                {u ? <img src={u} alt="" width={160} height={120} /> : <span className="g-thumb-num num" aria-hidden="true">{j + 1}</span>}
+                {u ? <img src={u} alt="" width={160} height={120} /> : <span className="g-thumb-wait" aria-hidden="true" />}
               </button>
             );
           })}
@@ -191,25 +217,33 @@ export function ExplainedMark({ kind }: { kind: ExplainedKind | undefined }) {
   );
 }
 
+/**
+ * G25: a sentence and its mark, the last word (or formatted token) and the mark wrapped together in one no-wrap
+ * .mark-tail span, so the mark is never alone on a new line; the text before it wraps freely.
+ */
+export function MarkedText({ text, kind }: { text: string; kind: ExplainedKind | undefined }) {
+  const t = text.trimEnd();
+  const cut = t.search(/\S+$/);
+  const head = cut > 0 ? t.slice(0, cut) : "";
+  const tail = cut > 0 ? t.slice(cut) : t;
+  return (
+    <>
+      {head && formatNumbers(head)}
+      <span className="mark-tail">
+        {formatNumbers(tail)}
+        <ExplainedMark kind={kind} />
+      </span>
+    </>
+  );
+}
+
 /** Lines an explained sentence names that the record has. */
 const linesOf = (m: Pick<RecordModel, "resolve">, s: ExplainedSentence): Line[] => s.lines.map((id) => m.resolve(id)).filter((l): l is Line => !!l);
 
 /** One explained sentence: clicking it (or Enter) opens the lines it rests on in Record, like a summary sentence's marks. */
 export function ExplainedText({ s, m, openLines }: { s: ExplainedSentence; m: Pick<RecordModel, "resolve">; openLines: (ids: string[]) => void }) {
   const refs = linesOf(m, s);
-  // G25: the last word and the mark never part, so the mark is never alone on a new line.
-  const cut = s.text.trimEnd().lastIndexOf(" ");
-  const head = cut > 0 ? s.text.slice(0, cut + 1) : "";
-  const tail = cut > 0 ? s.text.trimEnd().slice(cut + 1) : s.text.trimEnd();
-  const body = (
-    <>
-      {head && formatNumbers(head)}
-      <span className="mark-tail">
-        {formatNumbers(tail)}
-        <ExplainedMark kind={s.kind} />
-      </span>
-    </>
-  );
+  const body = <MarkedText text={s.text} kind={s.kind} />;
   if (!refs.length) return <span className="x-text">{body}</span>;
   return (
     <a
@@ -238,13 +272,7 @@ export function HowItWorks({ m, openLines }: { m: RecordModel; openLines: (ids: 
       <ol className="steps">
         {steps.map((s, i) => {
           const refs = linesOf(m, s);
-          const body = (
-            <>
-              {formatNumbers(s.text)}
-              {"\u2060"}
-              <ExplainedMark kind={s.kind} />
-            </>
-          );
+          const body = <MarkedText text={s.text} kind={s.kind} />;
           return (
             <li key={i}>
               {refs.length ? (

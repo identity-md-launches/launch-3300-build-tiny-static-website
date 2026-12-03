@@ -3,6 +3,8 @@
  */
 import "./legacy-gate";
 import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+const sha = (b: Buffer) => createHash("sha256").update(b).digest("hex");
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -115,8 +117,9 @@ describe("A. the one-column Overview", () => {
   });
   it("numbers the steps; a known kind is a quiet mark, an unknown one none", () => {
     expect(html).toContain('<ol class="steps">');
-    expect(html).toMatch(/You post a job\.⁠<span class="x-mark kind-proof"/);
-    expect(html).toMatch(/An agent answers\.⁠<\/span>/);
+    // Revision 38 (G25): the last word and the mark share one no-wrap span.
+    expect(html).toMatch(/<span class="mark-tail">job\.<span class="x-mark kind-proof"/);
+    expect(html).toMatch(/<span class="mark-tail">answers\.<\/span>/);
   });
   it("the basics put Website first; Ask has its card and the recorded value; Go deeper has the token and the open questions", () => {
     expect(html).toContain(">The basics</h2>");
@@ -137,8 +140,9 @@ describe("A. the one-column Overview", () => {
 
 describe("B. Home", () => {
   it("has the new heading; the title keeps the tagline", () => {
-    expect(HOME_HEADING).toBe("Find new projects: what they promise, what they do, and what people say.");
-    expect(HOME_TITLE).toBe("Swarmpedia: A crowdsourced record of any project or protocol.");
+    // Revision 38 replaced the heading; the title still carries it after the name.
+    expect(HOME_HEADING).toBe("A readable explorer for onchain apps.");
+    expect(HOME_TITLE).toBe("Swarmpedia: A readable explorer for onchain apps.");
   });
   it("Cards by default; chips only for categories with a project, with counts", () => {
     expect(readView()).toBe("cards");
@@ -156,7 +160,8 @@ describe("B. Home", () => {
 });
 
 describe("C. the instruction additions", () => {
-  const cur = flat(read(`public/instructions/${INSTRUCTIONS.rebuild.file}`));
+  // Pinned to the file this revision published (revision 38 published a newer one; this one stays served).
+  const cur = flat(read("public/instructions/rebuild-7351e67f471b.txt"));
   const prev = flat(read("public/instructions/rebuild-7d51ee3b35d9.txt"));
   const ADDED = [
     "When the record holds a proof that fits, ask is never empty. Take the call from that line's rerun text; you do not need to run it again. Prefer the price or cost a person pays, then a supply or count.",
@@ -174,7 +179,8 @@ describe("C. the instruction additions", () => {
     expect(t).toBe(prev);
   });
   it("is a new file with a new hash; the previous one stays served", () => {
-    expect(INSTRUCTIONS.rebuild.file).toBe("rebuild-7351e67f471b.txt");
+    expect(sha(readFileSync("public/instructions/rebuild-7351e67f471b.txt")).slice(0, 12)).toBe("7351e67f471b");
+    expect(INSTRUCTIONS.rebuild.file).not.toBe("rebuild-7d51ee3b35d9.txt");
     expect(read("public/instructions/rebuild-7d51ee3b35d9.txt").length).toBeGreaterThan(0);
   });
 });

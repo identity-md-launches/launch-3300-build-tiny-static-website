@@ -1488,6 +1488,6 @@ export function pageJobsOf(all: Activity[] | null, cached = false): PageJobs {
 export const readSettled = (a: Activity) => a.filesRead !== false || !!a.notRead || !!a.sourcesError;
 
 /** The explorer pages the map and Used by read: every subject whose page gives a graph part. */
-export function graphPages(rows: Pick<SubjectSummary, "id" | "name" | "graph">[]): GraphPage[] {
-  return rows.filter((r) => r.graph).map((r) => ({ id: r.id, name: r.name, things: r.graph!.things, links: r.graph!.links, contracts: r.graph!.contracts, controlUnknown: r.graph!.controlUnknown }));
+export function graphPages(rows: (Pick<SubjectSummary, "id" | "name" | "graph"> & { oneLine?: string })[]): GraphPage[] {
+  return rows.filter((r) => r.graph).map((r) => ({ id: r.id, name: r.name, things: r.graph!.things, links: r.graph!.links, contracts: r.graph!.contracts, controlUnknown: r.graph!.controlUnknown, ...(r.oneLine ? { what: r.oneLine } : {}) }));
 }

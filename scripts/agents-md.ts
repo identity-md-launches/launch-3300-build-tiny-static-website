@@ -5,7 +5,9 @@ import { PUBLISHED_INSTRUCTIONS } from "../src/counts";
  */
 import { writeFileSync } from "node:fs";
 import { INSTRUCTIONS } from "../src/instructions";
-import { MAX_OBJECTIVE } from "../src/bodies";
+import { MAX_OBJECTIVE, deepBody } from "../src/bodies";
+import { DEEP_LEAD } from "../src/config";
+import { CHECK_QUESTIONS, LINK_TYPES } from "../src/graph";
 import { describeSubject, refFromId, refFromInput } from "../src/subject";
 import { SITE_TAGLINE as HOME_HEADING } from "../src/config";
 import { ACTIONS, API, IMD, INTAKE, INSTRUCTIONS_GATEWAY, TOPIC_COMPLETED, TOPIC_REQUESTED, APP_TAG, LAUNCH_BLOCK } from "../src/config";
@@ -704,15 +706,73 @@ counted changes job. A wallet is named only by the ENS name it set for itself (i
 Key facts shows the project's own team row \`Contributors\` under the label "Project contributors"; the field name in
 results and instruction files stays \`Contributors\`.
 
+## The explorer: Cards, List and Map (revision 38)
+
+The site is a readable explorer for onchain apps: what each app does, who controls it, what it is built on. The
+current rebuild file (\`${INSTRUCTIONS.rebuild.file}\`, sha256 \`${INSTRUCTIONS.rebuild.sha256}\`) adds four keys to a page; a
+page built before it has none of them and shows as before, every new section left out.
+
+- \`answers{what_it_does{text,lines[]},who_controls_it{text,lines[]},built_on{text,lines[]}}\`: one or two plain
+  sentences each, with the line ids they rest on; \`"Not checked yet."\` with empty lines when the record cannot say.
+- \`checklist[{q,a,lines[]}]\`: exactly these five questions, in this order: ${CHECK_QUESTIONS.map((q) => `"${q}"`).join(", ")}.
+- \`things[{id,kind,name,what}]\`: kind is app, contract, token, wallet or chain.
+- \`links[{from,type,to,line}]\`: type is one of ${LINK_TYPES.map((t) => `\`${t}\``).join(", ")}; every link rests on exactly one
+  line. There is no used-by link: the site derives Used by.
+
+**Canonical ids.** Something onchain is \`eip155:<chain id>:<address in lower case>\`; an app is its registrable domain
+(\`uniswap.org\`); a chain is \`eip155:<chain id>\`. The site's own subject ids map onto the same scheme
+(\`1:0xabc…\` is \`eip155:1:0xabc…\`). A link whose type is unknown, whose end is neither in \`things\` nor the
+subject, or whose line the page does not have is dropped.
+
+**Home** switches between **Cards | List | Map**. Each card adds Controlled by and Built on (from \`answers\`, cut to
+one line) and Used by (how many other pages link to it; "Counting…" while other pages are still being read). A page
+without answers shows "Needs a rebuild".
+
+**Map** (\`#/map\`; \`#/map?focus=<subject id>\` centres one subject; \`#/map?sample\` shows labelled sample data):
+three columns, "Who can change it" (can_change, owned_by, deployed_by), "Apps" (every subject with links) and "What
+they're built on" (built_on, paid_in, token_of, bridged_by; an app's token, the far end of its token_of link, is a box
+here). A thing several apps point at is one box. Each arrow runs from the app to the thing with its own ports and its
+label in its own lane. A subject with no who_controls_it gets a dashed "not checked yet" box. Chips switch each link
+type; a box opens a side panel with its name, full id, what it is (an app's own one_line), the pages that use it and
+"Open its page". The site reads every subject's summary (three at a time), not only pages a visitor opened, so two
+visitors with the same chain data see the same map.
+
+**Used by** on a project's Connections is every other page whose links point at the subject or one of its things
+(its contracts, its tokens), each with "line N", which opens that page's own line.
+
+## Deep research body (\`${ACTIONS.goal}\`), with no tag and no outputs
+
+The first-page dialog and Rebuild offer "Standard: one agent, about 15 minutes" (the job above, the default) and
+"Deep: many agents, about an hour". Deep sends \`${ACTIONS.goal}\` through the same Intake \`request\` call, its
+price read live with \`priceOf\`. The body is exactly:
+
+${fence(JSON.stringify(deepBody(none, EXAMPLE_REF, [], 0, { first: true }), null, 2), "json")}
+
+The objective's first line, \`${DEEP_LEAD}<SUBJECT>\`, is what ties the goal to its subject; the third line is the
+standard page objective (naming the current rebuild file by address and sha256) and is checked exactly as a job's.
+
 ## Reading the record from your own code
 
-1. Find a subject's jobs in the Intake's \`Requested\` logs on Ethereum (Intake ${INTAKE}, from block ${LAUNCH_BLOCK}):
-   the body's tag is \`{"app":"${APP_TAG}","kind":"add","subject":"<domain>"}\`. Keep the jobs that count (above).
-2. The matching \`Completed\` log carries the result hash; the newest completed counted page job is the page. Fetch
-   its file from \`${API}/artifacts/<result hash>\`.
-3. Main fields of the result file: \`lines\` (id, section, kind, text, by, sources, quote, rerun, fact, from, links),
+1. Find a subject's requests in the Intake's \`Requested\` logs on Ethereum (Intake ${INTAKE}, from block ${LAUNCH_BLOCK}).
+   Two kinds are pages:
+   - a **Standard** job (\`${ACTIONS.research}\`): the body's tag is \`{"app":"${APP_TAG}","kind":"add","subject":"<domain>"}\`;
+   - a **Deep** goal (\`${ACTIONS.goal}\`): no tag; its objective's first line is \`${DEEP_LEAD}<subject id>\`.
+   Keep the requests that count (above): both kinds pass the same objective check, earlier-results rule and channel rule.
+2. The matching \`Completed\` log closes the request; the newest completed counted page request of either kind is the
+   page.
+   - A Standard job: \`GET ${API}/jobs/<job id>/result\` lists \`files[]\`; fetch \`page\` from
+     \`${API}/artifacts/<hash>\`.
+   - A Deep goal: \`GET ${API}/jobs/<goal id>/result\` lists \`files[]\` with \`path\` and \`hash\`. Read
+     \`artifacts/page.json\`; when it is missing, cannot be downloaded, fails its hash or is not a valid page, read the
+     write-up \`artifacts/goal/writeup/report.md\` and take the JSON between the lines \`BEGIN PAGE JSON\` and
+     \`END PAGE JSON\`. Both routes answer with \`Access-Control-Allow-Origin: *\`, so both work from a browser. When
+     neither gives a page, the site's Activity says "Deep research finished, page not readable" and the last good
+     page stays.
+   Every file's SHA-256 must equal the listed hash.
+3. Main fields of the page: \`lines\` (id, section, kind, text, by, sources, quote, rerun, fact, from, links),
    \`infobox\` (Key facts: label, value, url and the line ids each rests on), \`summary\` (sentences with their line
-   ids and paragraph) and \`sources\` (id, ref, type, read_at, could_open).
+   ids and paragraph), \`sources\` (id, ref, type, read_at, could_open), and on newer pages \`answers\`,
+   \`checklist\`, \`things\` and \`links\` (above).
 4. Cite a line as \`<job id>:<line id>\` (below).
 
 ## Citing a line

@@ -73,11 +73,11 @@ describe("41a30fb5: an explained patch has a destination in the next rebuild", (
     expect(changes).toBe(prev.replace(intro, `${intro} A patch's kind is therefore infobox, summary or explained.`));
   });
   it("both are new files with new hashes; the files they replace stay served", () => {
-    expect(INSTRUCTIONS.rebuild.file).toBe("rebuild-7351e67f471b.txt"); // revision 36
+    expect(INSTRUCTIONS.rebuild.file).toBe("rebuild-d42da8567122.txt"); // revision 38 (revision 36: rebuild-7351e67f471b.txt, still served)
     expect(INSTRUCTIONS.changes.file).toBe("changes-d73d152f1764.txt");
     for (const f of [INSTRUCTIONS.rebuild.file, INSTRUCTIONS.changes.file]) expect(sha(readFileSync(`public/instructions/${f}`)).slice(0, 12)).toBe(f.slice(-16, -4));
     const published = JSON.parse(read("src/instructions.published.json")) as { file: string }[];
-    for (const f of ["rebuild-2d329d7d77e8.txt", "changes-6f7e0f27ff1a.txt", "rebuild-7d51ee3b35d9.txt", "changes-d73d152f1764.txt"]) expect(published.some((p) => p.file === f)).toBe(true);
+    for (const f of ["rebuild-2d329d7d77e8.txt", "changes-6f7e0f27ff1a.txt", "rebuild-7d51ee3b35d9.txt", "changes-d73d152f1764.txt", "rebuild-7351e67f471b.txt"]) expect(published.some((p) => p.file === f)).toBe(true);
   });
 });
 
