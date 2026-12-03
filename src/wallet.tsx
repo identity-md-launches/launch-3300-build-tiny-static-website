@@ -108,7 +108,7 @@ export function ConnectSheet({ autoOpen = false }: { autoOpen?: boolean }) {
     if (chainId !== CHAIN_ID)
       return (
         <div className="acct-wrap">
-          <button className="btn btn-primary btn-switch" onClick={() => switchChain({ chainId: CHAIN_ID })} disabled={switching}>
+          <button className="btn btn-switch" onClick={() => switchChain({ chainId: CHAIN_ID })} disabled={switching}>
             {switching ? "Switching…" : "Switch to Ethereum"}
           </button>
           {chip}

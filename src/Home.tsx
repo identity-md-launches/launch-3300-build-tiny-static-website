@@ -10,7 +10,7 @@ import { countedBy, isCurrent, readerNoteText, upkeepText, statusText, subjectSu
 import { subjectHref } from "./route";
 import { CHAIN_CHOICES, OTHER_CHAIN, chainName } from "./subject";
 import { findSubject, matchesNameOrDomain, parseLookup, type Lookup } from "./lookup";
-import { NARROW_QUERY, noMatchText, SEARCH_PLACEHOLDER, SEARCH_PLACEHOLDER_SHORT, useMedia } from "./HeaderSearch";
+import { NARROW_QUERY, noMatchText, SEARCH_PLACEHOLDER, SEARCH_PLACEHOLDER_SHORT, tokenMatch, useMedia } from "./HeaderSearch";
 import { SubjectLogo } from "./Logo";
 import { KindIcon, ToneMark } from "./KindIcon";
 import imdLogo from "./assets/imd-logo.png";
@@ -434,16 +434,17 @@ function TotalsLine({ text }: { text: string }) {
 
 /** Shown instead of an empty list while nothing has been read: never "No projects" before the chain answered. */
 export function StillReading({ error, retrying }: { error: string | null; retrying: boolean }) {
+  // While a failed read is retried: one plain status line (the RPC's own words stay in its tooltip).
+  if (error)
+    return (
+      <div className="still" role="status">
+        <p className="still-title" title={error}>Couldn’t load apps. Retrying…</p>
+      </div>
+    );
   return (
     <div className="still" role="status">
       <p className="still-title">Still reading the chain…</p>
-      <p className="small">
-        {error
-          ? `No public RPC answered yet (${error}). Trying again in a moment.`
-          : retrying
-            ? "A public RPC failed or limited the range. Trying the next one with smaller ranges."
-            : "Reading the requests from Ethereum. Later visits start from what this browser already read."}
-      </p>
+      <p className="small">{retrying ? "A public RPC failed or limited the range. Trying the next one with smaller ranges." : "Reading the requests from Ethereum. Later visits start from what this browser already read."}</p>
     </div>
   );
 }
@@ -511,7 +512,7 @@ export function Home({ items, error, loading, retrying, cached, digests, logos, 
   const needs = all.filter((s) => s.outdated).length;
   const savedRows = all.filter((s) => saved.includes(s.id)).length;
   const [cat, setCat] = useState<Category | null>(null);
-  const filteredAll = all.filter((s) => matchesNameOrDomain(s, q) && (view === "all" || (view === "stale" ? !!s.outdated : saved.includes(s.id))));
+  const filteredAll = all.filter((s) => (matchesNameOrDomain(s, q) || !!tokenMatch(s, q)) && (view === "all" || (view === "stale" ? !!s.outdated : saved.includes(s.id))));
   // The chips count the projects the search and the filter buttons leave; a chip then filters both views.
   // A search that leaves no project in the chosen category clears it: its matches then show under All.
   const liveCat = liveCategory(filteredAll, cat);
@@ -693,7 +694,8 @@ export function Home({ items, error, loading, retrying, cached, digests, logos, 
             aria-invalid={!!err}
             aria-describedby={err ? "lookup-err" : undefined}
           />
-          <button type="submit" className="btn btn-primary btn-lookup">Look it up</button>
+          {/* One filled button per screen: while the offer's Add this project is shown, Look it up is outlined. */}
+          <button type="submit" className={`btn ${offer ? "" : "btn-primary "}btn-lookup`}>Look it up</button>
           <a className="example-link small" href={subjectHref("imdusd.com")}>or see an example</a>
         </form>
         {err && <p id="lookup-err" className="error lookup-msg" role="alert">{err}</p>}

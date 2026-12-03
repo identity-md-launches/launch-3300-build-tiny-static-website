@@ -6,13 +6,16 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { fetchShot } from "./api";
 import { Connections } from "./Explorer";
-import { ANSWER_KEYS, contractId, isNotChecked, LINK_WORDS, type GraphPage } from "./graph";
+import { ANSWER_KEYS, connectionRows, contractId, isNotChecked, LINK_WORDS, usedByLinks, type GraphPage } from "./graph";
+import { entryLiveness, statusOfContract, tokenLabel, tokensOfRow, type KeyRow, type TokenItem } from "./keyfacts";
+import type { Liveness } from "./liveness";
+import { paragraphsOf } from "./page";
 import { SubjectLogo } from "./Logo";
 import type { RecordModel } from "./model";
 import { Gallery, listedShots, CategoryChip, MarkedText, ExplainedMark, chainNameOf, AskTheContract } from "./Overview";
 import type { ExplainedKind, Line, Page } from "./page";
-import { addressesIn, agoText, fillText, goodFromChecklist, scanActivity, shortAddress, txUrl, withTimes, type ActivityRow, type GoodToKnow, type Tone } from "./product";
-import { CopyIcon } from "./Record";
+import { addressesIn, agoText, fillText, goodFromChecklist, scanActivity, shortAddress, txUrl, type ActivityRow, type GoodToKnow, type Tone } from "./product";
+import { CopyIcon, tokenChains, useKeyFacts } from "./Record";
 import { subjectHref, to } from "./route";
 import { SaveStar, toggleSaved, useSaved } from "./saved";
 import { countLines } from "./settle";
@@ -253,8 +256,9 @@ export function LatestActivity({ page }: { page: Page }) {
     let live = true;
     setState({ st: "reading" });
     (async () => {
-      const r = await scanActivity(entries, page.startBlock ?? null);
-      const rows = await withTimes(r.rows);
+      const main = page.contracts.find((c) => c.main && c.status !== "test" && c.status !== "past");
+      const r = await scanActivity(entries, page.startBlock ?? null, undefined, main ? chainIdOf(main.chain) : null);
+      const rows = r.rows;
       const names = new Map<string, string>();
       await Promise.all(
         addressesIn(rows).map(async (a) => {
@@ -363,32 +367,62 @@ export function contractRows(page: Page): ContractRow[] {
 
 export interface TokenRow {
   name: string;
-  address: string;
-  chain: string;
   what: string;
+  /** Every address it is listed at, the home chain first, each with its chain ("" when not written). */
+  chains: { address: string; chain: string; note: string }[];
+  status: Liveness;
   more: string;
 }
-/** Tokens from the infobox's Tokens row; "Can more be created?" from the token's explained sentences, else the checklist. */
-export function tokenRows(page: Page): TokenRow[] {
-  const row = page.infobox.find((r) => /^tokens?$/i.test(r.label.trim()));
-  const items = row?.items ?? [];
+/** The Tokens row of Key facts (useKeyFacts, so patches apply), or of the raw infobox when Key facts has none. */
+const TOKENS_LABEL = /^tokens?$/i;
+/**
+ * Tokens from the Key facts token parser (tokensOfRow): a values list, a legacy text split at its semicolons, or one
+ * token on several chains. Each keeps its other chains' addresses and its live, test or past status. "Can more be
+ * created?" comes from the token's explained sentences, else the checklist's minting question when there is one token.
+ */
+export function tokenRows(page: Page, kfRow?: KeyRow): TokenRow[] {
+  const raw = page.infobox.find((r) => TOKENS_LABEL.test(r.label.trim()));
+  const parsed: TokenItem[] = kfRow?.tokens.length ? kfRow.tokens : kfRow && !raw ? [] : raw ? tokensOfRow(kfRow && kfRow.value !== raw.value ? { value: kfRow.value, url: kfRow.url } : raw) : [];
+  const of = statusOfContract(page.contracts);
   const check = page.checklist?.[1];
-  return items
-    .filter((v) => v.address)
-    .map((v) => {
-      const ex = page.explained?.tokens.find((t) => t.token.toLowerCase() === v.name.toLowerCase());
-      const mint = ex?.sentences.find((s) => /\b(mint|created?|cap|fixed|new tokens|supply)\b/i.test(s.text))?.text;
-      return { name: v.name, address: v.address ?? "", chain: v.chain ?? "", what: v.text || (page.things ?? []).find((t) => t.kind === "token" && t.name.toLowerCase() === v.name.toLowerCase())?.what || "", more: mint || (items.length === 1 && check && !isNotChecked(check.a) ? check.a : "Not checked yet.") };
+  const label = kfRow?.label ?? raw?.label ?? "Tokens";
+  return parsed
+    .filter((t) => tokenLabel(t))
+    .map((t, i) => {
+      const name = tokenLabel(t);
+      const ex = page.explained?.tokens.find((x) => x.token.toLowerCase() === name.toLowerCase());
+      const mint = ex?.sentences.find((x) => /\b(mint|created?|cap|fixed|new tokens|supply)\b/i.test(x.text))?.text;
+      const status = entryLiveness(label, { status: t.status, name: t.symbol, text: t.purpose, chain: t.chain, address: t.address }, of);
+      const what = (t.symbol ? t.purpose : "") || (page.things ?? []).find((x) => x.kind === "token" && x.name.toLowerCase() === name.toLowerCase())?.what || "";
+      return { name, what, chains: tokenChains(t, t.chain).map((c) => ({ address: c.address, chain: c.chain, note: c.note })), status, more: mint || (parsed.length === 1 && i === 0 && check && !isNotChecked(check.a) ? check.a : "Not checked yet.") };
     });
 }
 
-export function UnderTheHood({ m, page, me, graph, openLines, moreFacts, summaryFirst }: { m: RecordModel; page: Page; me: GraphPage | null; graph: GraphPage[]; openLines: (ids: string[]) => void; moreFacts: ReactNode; summaryFirst: string }) {
+const plural = (n: number, w: string) => `${n.toLocaleString("en-US")} ${w}${n === 1 ? "" : "s"}`;
+/** The first sentence of a text, at most 90 characters, for a closed fold's header. */
+export function excerpt(text: string): string {
+  const t = text.trim().replace(/\s+/g, " ");
+  const first = /^(.+?[.!?])(?:\s|$)/.exec(t)?.[1] ?? t;
+  return first.length > 90 ? `${first.slice(0, 89).replace(/\s+\S*$/, "")}…` : first;
+}
+
+export function UnderTheHood({ m, page, me, graph, openLines, moreFacts, summary, steps: stepsNode }: { m: RecordModel; page: Page; me: GraphPage | null; graph: GraphPage[]; openLines: (ids: string[]) => void; moreFacts: ReactNode; summary: ReactNode; steps: ReactNode }) {
+  const kf = useKeyFacts(m);
   const contracts = contractRows(page);
-  const tokens = tokenRows(page);
+  const tokens = tokenRows(page, kf.rows.find((r) => TOKENS_LABEL.test(r.label.trim())));
   const steps = page.explained?.howItWorks ?? [];
   const all = m.sections.flatMap((x) => x.rows.map((r) => r.line));
   const c = countLines(all);
-  const conns = me ? (page.links?.length ?? 0) : 0;
+  // Connections: the same outgoing rows and incoming pages the Connections component lists.
+  const outRows = me ? connectionRows(me, graph).filter((r) => r.entries.length) : [];
+  const outCount = outRows.reduce((n, r) => n + r.entries.length, 0);
+  const usedBy = me ? usedByLinks(me.id, graph) : [];
+  const connSummary = [outCount ? plural(outCount, "link") : "", usedBy.length ? `used by ${plural(usedBy.length, "page")}` : ""].filter(Boolean).join(", ");
+  const firstText = paragraphsOf(m.summary)[0]?.map((x) => x.text).join(" ") ?? "";
+  const showHow = steps.length > 0 || !!firstText;
+  const showRecord = all.length > 0 || m.sourceList.length > 0;
+  const showAsk = (page.ask?.length ?? 0) > 0;
+  if (!contracts.length && !tokens.length && !connSummary && !showHow && !moreFacts && !showAsk && !showRecord) return null;
   return (
     <section className="pp-sec" aria-labelledby="hood-title">
       <h2 id="hood-title">Under the hood</h2>
@@ -426,7 +460,7 @@ export function UnderTheHood({ m, page, me, graph, openLines, moreFacts, summary
           </Fold>
         )}
         {tokens.length > 0 && (
-          <Fold title="Tokens" summary={tokens.map((t) => t.name).join(", ")}>
+          <Fold title={`Tokens (${tokens.length})`} summary={tokens.slice(0, 3).map((t) => t.name).join(", ") + (tokens.length > 3 ? "…" : "")}>
             <div className="table-box">
               <table className="tbl">
                 <thead>
@@ -438,12 +472,25 @@ export function UnderTheHood({ m, page, me, graph, openLines, moreFacts, summary
                   </tr>
                 </thead>
                 <tbody>
-                  {tokens.map((t) => (
-                    <tr key={`${t.chain}:${t.address}`}>
-                      <td>{t.name}</td>
+                  {tokens.map((t, i) => (
+                    <tr key={`${i}:${t.name}`}>
                       <td>
-                        <AddrCell address={t.address} />
-                        {t.chain && <span className="quiet small cell-sub">{t.chain}</span>}
+                        {t.name}
+                        {(t.status === "test" || t.status === "past") && <StatusMark words={t.status === "test" ? "Test network" : "Past: no longer in use"} />}
+                      </td>
+                      <td>
+                        {t.chains.length ? (
+                          <ul className="addr-list">
+                            {t.chains.map((a) => (
+                              <li key={`${a.address}@${a.chain}`}>
+                                <AddrCell address={a.address} />
+                                {(a.chain || a.note) && <span className="quiet small cell-sub">{[a.chain, a.note].filter(Boolean).join(", ")}</span>}
+                              </li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <span className="quiet">Not listed</span>
+                        )}
                       </td>
                       <td>{t.what}</td>
                       <td className={isNotChecked(t.more) ? "quiet" : ""}>{t.more}</td>
@@ -454,29 +501,15 @@ export function UnderTheHood({ m, page, me, graph, openLines, moreFacts, summary
             </div>
           </Fold>
         )}
-        {me && (conns > 0 || graph.some((p) => p.id !== me.id && p.links.some((l) => l.to === me.id))) && (
-          <Fold title="Connections" summary={conns ? `${conns} link${conns === 1 ? "" : "s"}` : undefined}>
+        {me && connSummary && (
+          <Fold title="Connections" summary={connSummary}>
             <Connections me={me} pages={graph} openLines={openLines} />
           </Fold>
         )}
-        {(steps.length > 0 || summaryFirst) && (
-          <Fold title="How it works" summary={steps.length ? `${steps.length} steps` : undefined}>
-            {summaryFirst && <p className="hood-p">{summaryFirst}</p>}
-            {steps.length > 0 && (
-              <ol className="steps">
-                {steps.map((s, i) => (
-                  <li key={i}>
-                    {s.lines.length ? (
-                      <button type="button" className="linklike step-open" onClick={() => openLines(s.lines)}>
-                        <MarkedText text={s.text} kind={s.kind} />
-                      </button>
-                    ) : (
-                      <MarkedText text={s.text} kind={s.kind} />
-                    )}
-                  </li>
-                ))}
-              </ol>
-            )}
+        {showHow && (
+          <Fold title="How it works" summary={steps.length ? plural(steps.length, "step") : excerpt(firstText)}>
+            {summary}
+            {stepsNode}
           </Fold>
         )}
         {moreFacts && (
@@ -484,18 +517,20 @@ export function UnderTheHood({ m, page, me, graph, openLines, moreFacts, summary
             {moreFacts}
           </Fold>
         )}
-        {(page.ask?.length ?? 0) > 0 && (
+        {showAsk && (
           <Fold title="Ask the contract" summary={`${page.ask!.length} question${page.ask!.length === 1 ? "" : "s"}, answered live`}>
             <AskTheContract m={m} />
           </Fold>
         )}
-        <Fold title="The full record" summary={`${all.length.toLocaleString("en-US")} lines`}>
-          <p>
-            {all.length.toLocaleString("en-US")} lines: {c.proven.toLocaleString("en-US")} proven, {c.stated.toLocaleString("en-US")} stated, {c.claimed.toLocaleString("en-US")} claimed.{" "}
-            {m.sourceList.length > 0 && `${m.sourceList.length.toLocaleString("en-US")} sources. `}
-            <a href={to("record")}>Open the Record tab</a>
-          </p>
-        </Fold>
+        {showRecord && (
+          <Fold title="The full record" summary={[plural(all.length, "line"), m.sourceList.length ? plural(m.sourceList.length, "source") : ""].filter(Boolean).join(", ")}>
+            <p>
+              {all.length.toLocaleString("en-US")} lines: {c.proven.toLocaleString("en-US")} proven, {c.stated.toLocaleString("en-US")} stated, {c.claimed.toLocaleString("en-US")} claimed.{" "}
+              {m.sourceList.length > 0 && `${m.sourceList.length.toLocaleString("en-US")} sources. `}
+              <a href={to("record")}>Open the Record tab</a>
+            </p>
+          </Fold>
+        )}
       </div>
     </section>
   );
@@ -507,9 +542,10 @@ export function SideColumn({ m, page, name, me, graph }: { m: RecordModel; page:
   const saved = useSaved().includes(m.subject.id);
   const all = m.sections.flatMap((x) => x.rows.map((r) => r.line));
   const proofs = all.filter((l) => l.kind === "proof").length;
-  const tokens = tokenRows(page).map((t) => t.name);
-  const tokenWords = tokens.length ? tokens.join(", ") : (page.infobox.find((r) => /^tokens?$/i.test(r.label.trim()))?.items ?? []).map((v) => v.name).join(", ");
-  const users = me ? graph.filter((p) => p.id !== me.id && p.links.some((l) => l.to === me.id || me.contracts.includes(l.to))) : [];
+  const kf = useKeyFacts(m);
+  const tokens = tokenRows(page, kf.rows.find((r) => TOKENS_LABEL.test(r.label.trim()))).map((t) => t.name);
+  const tokenWords = tokens.join(", ");
+  const users = me ? usedByLinks(me.id, graph).map((u) => u.page) : [];
   const rows: { k: string; v: ReactNode; quiet?: boolean }[] = [
     { k: "In charge", v: page.answers?.who_controls_it?.text ?? "Not checked yet.", quiet: !page.answers?.who_controls_it || isNotChecked(page.answers.who_controls_it.text) },
     { k: "Built on", v: page.answers?.built_on?.text ?? "Not checked yet.", quiet: !page.answers?.built_on || isNotChecked(page.answers.built_on.text) },

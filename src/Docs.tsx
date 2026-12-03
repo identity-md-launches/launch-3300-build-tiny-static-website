@@ -107,7 +107,7 @@ export function Docs({ quote, example = { ...EXAMPLE_FALLBACK, from: null, name:
         <div className="doc-body">
           <h2 className="doc-group">For readers</h2>
           <Section title="Three kinds of line">
-            <p>{zora ? "One fact, ZORA's total supply, the three ways a line can carry it:" : "One fact, the three ways a line can carry it, as on the home page:"}</p>
+            <p>{zora ? "One fact, ZORA's total supply, the three ways a line can carry it:" : "One fact, shown three ways:"}</p>
             <div className="example doc-example">
               <ExampleCards example={example} label="One fact, three kinds of line" />
             </div>

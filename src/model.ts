@@ -45,6 +45,7 @@ import { applyChangeLinks, applySentenceChanges, carriedOf, disputesOf, repaired
 import { mergeRepeats, type KnownContract } from "./lookup";
 import { dropUnresolvedAnswers, type UnresolvedRef } from "./settle";
 import { readDate } from "./dates";
+import { tokenNamesOf } from "./keyfacts";
 import { countedOf, NOT_READ } from "./counts";
 import { historicLines, lineForAddress, originsOf, type HistoricLine, type Origin } from "./addresses";
 import { rowPatchListsOf } from "./changeResult";
@@ -549,6 +550,8 @@ export interface SubjectSummary {
   /** Home's card rows and the map (src/graph.ts): present only for a page built with the explorer instructions. */
   glance?: Glance;
   graph?: DigestGraph;
+  /** The names and symbols of the tokens its page lists (revision 40), so the header search finds it by a token. */
+  tokens?: string[];
   /** Result files (other than the page shown) that could not be read: its counts may be short. */
   incomplete?: number;
   /** Finished results that could not be read when none of its finished page jobs is read (unreadableCount). */
@@ -669,6 +672,7 @@ export interface Digest {
   shot?: CardShot;
   glance?: Glance;
   graph?: DigestGraph;
+  tokens?: string[];
   /** Three lines of this record that state one fact, for Home's example; null when it has none. */
   example: Example | null;
   /** How many questions are open now (questionsOf: the page shown, less those a counted changes job closed): Home's Most open questions. Unknown in a digest of an older shape. */
@@ -708,7 +712,7 @@ export function graphOf(page: Page): DigestGraph | undefined {
   return { things: page.things ?? [], links: page.links ?? [], contracts, controlUnknown: isNotChecked(page.answers?.who_controls_it?.text) };
 }
 /** The card fields of a page: category, app and the first listed screenshot whose slot the job declared. */
-export function cardOf(page: Page | null | undefined, latest: Pick<Activity, "req"> | undefined): Pick<SubjectSummary, "category" | "app" | "shot" | "glance" | "graph"> {
+export function cardOf(page: Page | null | undefined, latest: Pick<Activity, "req"> | undefined): Pick<SubjectSummary, "category" | "app" | "shot" | "glance" | "graph" | "tokens"> {
   if (!page) return {};
   const names = latest ? resultNamesOf(latest.req.kind) : [];
   const first = page.screenshots?.find((s) => names.includes(`shot-${s.slot}`));
@@ -716,12 +720,14 @@ export function cardOf(page: Page | null | undefined, latest: Pick<Activity, "re
   const good = page.goodToKnow?.[0]?.text;
   const glance: Glance | undefined = a || good ? { ...(a?.who_controls_it ? { controlled: a.who_controls_it.text } : {}), ...(a?.built_on ? { builtOn: a.built_on.text } : {}), ...(good ? { good } : {}) } : undefined;
   const graph = graphOf(page);
+  const tokens = tokenNamesOf(page);
   return {
     ...(page.category ? { category: page.category } : {}),
     ...(page.app ? { app: page.app } : {}),
     ...(first && latest ? { shot: { req: latest.req.requestId, slot: first.slot } } : {}),
     ...(glance ? { glance } : {}),
     ...(graph ? { graph } : {}),
+    ...(tokens.length ? { tokens } : {}),
   };
 }
 
@@ -927,6 +933,7 @@ export function subjectSummaries(items: Activity[], digests: Map<string, Digest>
       shot: d.shot,
       ...(d.glance ? { glance: d.glance } : {}),
       ...(d.graph ? { graph: d.graph } : {}),
+      ...(d.tokens?.length ? { tokens: d.tokens } : own.tokens?.length ? { tokens: own.tokens } : {}),
       outdated: digestOutdated(d, list),
       incomplete: d.failedReads,
     };

@@ -128,14 +128,33 @@ export interface ActivityRow {
   time?: number;
 }
 
-type Rpc = (chainId: number, method: string, params: unknown[]) => Promise<unknown>;
+/** The eth_getLogs POSTs one scan may still send: shared by every chain, endpoint fallback and range retry. */
+export interface LogBudget {
+  left: number;
+  /** POSTs sent so far. */
+  sent: number;
+}
+export class BudgetSpent extends Error {
+  constructor() {
+    super("The 20 requests are used");
+  }
+}
+type Rpc = (chainId: number, method: string, params: unknown[], budget?: LogBudget) => Promise<unknown>;
 
-/** One JSON-RPC call on the chain's public RPCs, the first that answers. */
-export const publicRpc: Rpc = async (chainId, method, params) => {
+/**
+ * One JSON-RPC call on the chain's public RPCs, the first that answers. With a budget, every eth_getLogs POST is
+ * charged to it before it is sent, a fallback endpoint included; an empty budget throws BudgetSpent.
+ */
+export const publicRpc: Rpc = async (chainId, method, params, budget) => {
   const urls = rpcFor(chainId);
   if (!urls.length) throw new Error(`no public RPC for chain ${chainId}`);
   let last: unknown = null;
   for (const url of urls) {
+    if (budget && method === "eth_getLogs") {
+      if (budget.left <= 0) throw last instanceof Error ? last : new BudgetSpent();
+      budget.left--;
+      budget.sent++;
+    }
     try {
       const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
@@ -160,69 +179,102 @@ interface RawLog {
   logIndex: string;
 }
 
+const isRangeError = (msg: string) => /range|too many|limit|exceed|10000|block/i.test(msg);
+
 /**
- * Reads the newest uses: per chain, from the newest block back in chunks, one eth_getLogs per chunk for every entry's
- * contract and event at once, until ten are found, start_block is reached or 20 requests are made in all. A range the
- * RPC refuses as too large is halved and asked again (that counts as a request). Newest first.
+ * Reads the newest uses. Every listed chain gets its newest chunk first; only then does the ten-result rule apply, and
+ * the chains are read in turn, newest block back, until ten are found, every chain reached its floor or 20
+ * eth_getLogs POSTs were sent in all. The floor is start_block on the main contract's chain (mainChain, else the first
+ * entry's) and block 0 elsewhere. Every POST counts, an endpoint fallback and a smaller range retried after a "range
+ * too large" answer included. The rows are then ordered by their blocks' actual times across chains, newest first.
  */
-export async function scanActivity(entries: ActivityEvent[], startBlock: number | null, rpc: Rpc = publicRpc): Promise<{ rows: ActivityRow[]; requests: number; reachedStart: boolean }> {
-  const rows: ActivityRow[] = [];
-  let requests = 0;
-  let reachedStart = true;
-  const chains = [...new Set(entries.map((e) => e.chainId))];
-  for (const chainId of chains) {
-    const mine = entries.filter((e) => e.chainId === chainId);
-    const bySel = new Map<string, { e: ActivityEvent; abi: AbiEvent }[]>();
-    for (const e of mine) {
-      const abi = eventAbi(e.event)!;
-      const sel = toEventSelector(abi).toLowerCase();
-      bySel.set(sel, [...(bySel.get(sel) ?? []), { e, abi }]);
+export async function scanActivity(entries: ActivityEvent[], startBlock: number | null, rpc: Rpc = publicRpc, mainChain: number | null = null): Promise<{ rows: ActivityRow[]; requests: number; reachedStart: boolean }> {
+  const budget: LogBudget = { left: ACTIVITY_MAX_REQUESTS, sent: 0 };
+  /** Charges a call a custom rpc did not charge itself (one POST per call). */
+  const getLogs = async (chainId: number, params: unknown[]) => {
+    const before = budget.sent;
+    if (budget.left <= 0) throw new BudgetSpent();
+    try {
+      return (await rpc(chainId, "eth_getLogs", params, budget)) as RawLog[];
+    } finally {
+      if (budget.sent === before) {
+        budget.left--;
+        budget.sent++;
+      }
     }
-    const addresses = [...new Set(mine.map((e) => e.address))];
-    const latest = Number(BigInt((await rpc(chainId, "eth_blockNumber", [])) as string));
-    const floor = Math.max(0, startBlock ?? 0);
-    let to = latest;
-    let span = ACTIVITY_CHUNK;
-    reachedStart = false;
-    while (rows.length < ACTIVITY_LIMIT && requests < ACTIVITY_MAX_REQUESTS && to >= floor) {
-      const from = Math.max(floor, to - span + 1);
-      requests++;
+  };
+  const chainIds = [...new Set(entries.map((e) => e.chainId))];
+  const home = mainChain !== null && chainIds.includes(mainChain) ? mainChain : chainIds[0];
+  const chains = await Promise.all(
+    chainIds.map(async (chainId) => {
+      const mine = entries.filter((e) => e.chainId === chainId);
+      const bySel = new Map<string, { e: ActivityEvent; abi: AbiEvent }[]>();
+      for (const e of mine) {
+        const abi = eventAbi(e.event)!;
+        const sel = toEventSelector(abi).toLowerCase();
+        bySel.set(sel, [...(bySel.get(sel) ?? []), { e, abi }]);
+      }
+      const latest = Number(BigInt((await rpc(chainId, "eth_blockNumber", [])) as string));
+      const floor = chainId === home ? Math.min(latest, Math.max(0, startBlock ?? 0)) : 0;
+      return { chainId, bySel, addresses: [...new Set(mine.map((e) => e.address))], to: latest, floor, span: ACTIVITY_CHUNK, done: false, chunks: 0 };
+    }),
+  );
+  const rows: ActivityRow[] = [];
+  let spent = false;
+  const readChunk = async (c: (typeof chains)[number]) => {
+    for (;;) {
+      const from = Math.max(c.floor, c.to - c.span + 1);
       let logs: RawLog[];
       try {
-        logs = (await rpc(chainId, "eth_getLogs", [{ address: addresses, topics: [[...bySel.keys()]], fromBlock: hex(from), toBlock: hex(to) }])) as RawLog[];
+        logs = (await getLogs(c.chainId, [{ address: c.addresses, topics: [[...c.bySel.keys()]], fromBlock: hex(from), toBlock: hex(c.to) }])) ?? [];
       } catch (e) {
+        if (e instanceof BudgetSpent) {
+          spent = true;
+          return;
+        }
         const msg = e instanceof Error ? e.message : String(e);
-        if (span > 50 && /range|too many|limit|exceed|10000|block/i.test(msg)) {
-          span = Math.max(50, Math.floor(span / 2));
+        if (c.span > 50 && isRangeError(msg)) {
+          c.span = Math.max(50, Math.floor(c.span / 2));
+          if (budget.left <= 0) {
+            spent = true;
+            return;
+          }
           continue;
         }
         throw e;
       }
-      const found: ActivityRow[] = [];
-      for (const l of logs ?? []) {
-        const cands = bySel.get(String(l.topics?.[0] ?? "").toLowerCase()) ?? [];
-        const hit = cands.find((c) => c.e.address === l.address.toLowerCase());
+      c.chunks++;
+      let found = 0;
+      for (const l of logs) {
+        const cands = c.bySel.get(String(l.topics?.[0] ?? "").toLowerCase()) ?? [];
+        const hit = cands.find((x) => x.e.address === l.address.toLowerCase());
         if (!hit) continue;
         try {
           const d = decodeEventLog({ abi: [hit.abi], topics: l.topics as [`0x${string}`, ...`0x${string}`[]], data: l.data });
           const args = (Array.isArray(d.args) ? {} : d.args) as Record<string, unknown>;
-          found.push({ key: `${chainId}:${l.transactionHash}:${l.logIndex}`, chainId, block: Number(BigInt(l.blockNumber)), logIndex: Number(BigInt(l.logIndex)), tx: l.transactionHash, entry: hit.e, args });
+          rows.push({ key: `${c.chainId}:${l.transactionHash}:${l.logIndex}`, chainId: c.chainId, block: Number(BigInt(l.blockNumber)), logIndex: Number(BigInt(l.logIndex)), tx: l.transactionHash, entry: hit.e, args });
+          found++;
         } catch {
           // A log that does not decode with the page's signature is left out.
         }
       }
-      rows.push(...found.sort((a, b) => b.block - a.block || b.logIndex - a.logIndex));
-      if (from <= floor) {
-        reachedStart = true;
-        break;
-      }
-      to = from - 1;
+      if (from <= c.floor) c.done = true;
+      c.to = from - 1;
       // Few results: widen the next chunk, up to 50,000 blocks.
-      if (!found.length) span = Math.min(50_000, span * 2);
+      if (!found) c.span = Math.min(50_000, c.span * 2);
+      return;
     }
+  };
+  // Every chain's newest chunk first, then in turn until ten are found.
+  for (const c of chains) if (!spent) await readChunk(c);
+  while (!spent && rows.length < ACTIVITY_LIMIT && budget.left > 0) {
+    const open = chains.filter((c) => !c.done);
+    if (!open.length) break;
+    for (const c of open) if (!spent && rows.length < ACTIVITY_LIMIT) await readChunk(c);
   }
-  rows.sort((a, b) => (b.time ?? 0) - (a.time ?? 0) || b.block - a.block || b.logIndex - a.logIndex);
-  return { rows: rows.slice(0, ACTIVITY_LIMIT), requests, reachedStart };
+  const timed = await withTimes(rows, rpc);
+  timed.sort((a, b) => (b.time ?? 0) - (a.time ?? 0) || (a.chainId === b.chainId ? b.block - a.block || b.logIndex - a.logIndex : 0));
+  return { rows: timed.slice(0, ACTIVITY_LIMIT), requests: budget.sent, reachedStart: chains.find((c) => c.chainId === home)?.done ?? false };
 }
 
 /** Block times for the rows, one eth_getBlockByNumber per block (failures leave the time out). */
@@ -276,6 +328,41 @@ export function agoText(t: number | undefined, now = Date.now()): string {
   return "just now";
 }
 
-const EXPLORERS: Record<number, string> = { 1: "https://etherscan.io", 8453: "https://basescan.org", 10: "https://optimistic.etherscan.io", 42161: "https://arbiscan.io", 137: "https://polygonscan.com", 7777777: "https://explorer.zora.energy", 130: "https://uniscan.xyz", 56: "https://bscscan.com", 59144: "https://lineascan.build", 534352: "https://scrollscan.com", 81457: "https://blastscan.io", 100: "https://gnosisscan.io", 11155111: "https://sepolia.etherscan.io", 84532: "https://sepolia.basescan.org" };
+/** A transaction explorer for every chain the activity reader has a public RPC for (ASK_RPCS). */
+export const EXPLORERS: Record<number, string> = {
+  1: "https://etherscan.io",
+  8453: "https://basescan.org",
+  10: "https://optimistic.etherscan.io",
+  42161: "https://arbiscan.io",
+  42170: "https://nova.arbiscan.io",
+  137: "https://polygonscan.com",
+  7777777: "https://explorer.zora.energy",
+  130: "https://uniscan.xyz",
+  56: "https://bscscan.com",
+  43114: "https://snowtrace.io",
+  100: "https://gnosisscan.io",
+  59144: "https://lineascan.build",
+  534352: "https://scrollscan.com",
+  324: "https://explorer.zksync.io",
+  81457: "https://blastscan.io",
+  250: "https://ftmscan.com",
+  5000: "https://mantlescan.xyz",
+  34443: "https://explorer.mode.network",
+  42220: "https://celoscan.io",
+  1284: "https://moonbeam.moonscan.io",
+  25: "https://explorer.cronos.org",
+  146: "https://sonicscan.org",
+  80094: "https://berascan.com",
+  1868: "https://soneium.blockscout.com",
+  57073: "https://explorer.inkonchain.com",
+  480: "https://worldscan.org",
+  252: "https://fraxscan.com",
+  1101: "https://zkevm.polygonscan.com",
+  17000: "https://holesky.etherscan.io",
+  11155111: "https://sepolia.etherscan.io",
+  84532: "https://sepolia.basescan.org",
+  11155420: "https://sepolia-optimism.etherscan.io",
+  421614: "https://sepolia.arbiscan.io",
+};
 export const txUrl = (chainId: number, tx: string) => (EXPLORERS[chainId] ? `${EXPLORERS[chainId]}/tx/${tx}` : "");
 export const addressUrl = (chainId: number, a: string) => (EXPLORERS[chainId] ? `${EXPLORERS[chainId]}/address/${a}` : "");

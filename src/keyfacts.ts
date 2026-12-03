@@ -232,6 +232,31 @@ export function tokensOf(value: string, rowUrl = "", values: string[] = []): Tok
 }
 
 /**
+ * The tokens an infobox Tokens row lists, read as Key facts reads them: a values list item by item, else the text
+ * split at its semicolons. A legacy flat text that is not one token on several chains is split too, so its names,
+ * purposes and addresses can be listed (Key facts itself keeps that text whole). Pure, for tests.
+ */
+export function tokensOfRow(r: { value: string; url?: string; items?: ValueItem[]; values?: string[] }): TokenItem[] {
+  const rowHref = r.url && safeHref(r.url) ? r.url : "";
+  if (r.items?.length) return tokensOfItems(r.items);
+  if (r.values?.length) return tokensOf(r.value, rowHref, r.values);
+  const flat = flatTokens(r.value, rowHref);
+  return flat.length ? flat : tokensOf(r.value, rowHref);
+}
+
+/** A token's shown name: its symbol, else the first words of its purpose. */
+export const tokenLabel = (t: Pick<TokenItem, "symbol" | "purpose">) => t.symbol || t.purpose.split(/[,;:(]/)[0]!.trim().slice(0, 40);
+
+/** The names of the tokens a page lists: its Tokens row (any shape) and the token things of its graph, each once. */
+export function tokenNamesOf(page: Pick<Page, "infobox" | "things"> | null | undefined): string[] {
+  if (!page) return [];
+  const row = page.infobox.find((r) => /^tokens?$/i.test(r.label.trim()));
+  const names = [...(row ? tokensOfRow(row).map(tokenLabel) : []), ...(page.things ?? []).filter((t) => t.kind === "token").map((t) => t.name)];
+  const seen = new Set<string>();
+  return names.map((n) => n.trim()).filter((n) => n && !seen.has(n.toLowerCase()) && !!seen.add(n.toLowerCase())).slice(0, 12);
+}
+
+/**
  * A speaker who is not named: empty, or a stand-in such as "an outside source", "a news site", "media reports". The
  * Key facts badge names the host of the line's first source instead.
  */
@@ -833,7 +858,7 @@ export function chainsOfRow(row: Pick<KeyRow, "items" | "values" | "value">): { 
  * One Key facts entry's status, the same for every kind of row: the one it declares, else its contract's, else test in a
  * Test networks row, else what its words say.
  */
-function entryLiveness(label: string, e: { status?: Liveness | null; name?: string; text?: string; chain?: string; address?: string }, of: StatusOf): Liveness {
+export function entryLiveness(label: string, e: { status?: Liveness | null; name?: string; text?: string; chain?: string; address?: string }, of: StatusOf): Liveness {
   const declared = e.status ?? of(e.address ?? "") ?? textStatus(e.text ?? "", of);
   if (declared) return declared;
   return TEST_ROW.test(label.trim()) ? "test" : livenessOf({ name: e.name, text: e.text, chain: e.chain });

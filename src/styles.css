@@ -1693,3 +1693,55 @@ button.plain-row:focus-visible { outline: 2px solid var(--color-focus); outline-
 
 /* The page title stays 30px at every width (revision 39). */
 main h1, .home .hero h1, .tab h1 { font-size: 1.875rem; }
+
+/* ==========================================================================
+   Revision 40: the shared rules reach the older controls and the phone header.
+   ========================================================================== */
+/* Every button 44px: the wallet sheet's Close, Copy address and the Table | Map switch. */
+.x { width: 44px; height: 44px; border-radius: var(--radius-control); border: var(--line); background: var(--color-bg); }
+.copy-icon { width: 44px; height: 44px; margin-block: -10px; }
+.view-switch { display: inline-flex; gap: 8px; }
+.view-switch > button, .view-switch > a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 16px; border: var(--line); border-radius: var(--radius-control); background: var(--color-bg); color: var(--color-text); font: inherit; font-size: var(--text-small); text-decoration: none; cursor: pointer; }
+.view-switch > [aria-pressed="true"] { border-color: var(--color-text); background: var(--color-bg-subtle); color: var(--color-text); font-weight: 600; }
+.view-switch > :hover { background: var(--color-bg-subtle); }
+.btn-switch { white-space: nowrap; }
+
+/* One chip: the beta mark is the shared 12px pill. */
+.brand-beta { display: inline-flex; align-items: center; min-height: 20px; padding: 0 8px; border: var(--line); border-radius: 999px; background: var(--color-bg); color: var(--color-text-secondary); font-size: 12px; font-weight: 400; line-height: 1.2; }
+
+/* One card: How it works' example cards are white, 1px line, 16px corners; the kind shows by its icon colour. */
+.label-card, .label-proof, .label-statement, .label-claim { background: var(--color-bg); border: var(--line); border-radius: var(--radius-card); box-shadow: none; }
+.doc-sec { display: grid; gap: var(--gap-inside); }
+.doc-sec > * { margin: 0; }
+.doc-sec h2 { margin: 0; }
+.doc-sec p { margin: 0; }
+
+/* More facts: the shared table; its rows keep their pencil and evidence mark. */
+.mf-tbl { table-layout: auto; }
+.mf-tbl td.kf-edit, .mf-tbl td.kf-badge { width: 44px; min-width: 44px; padding-inline: 4px; }
+.mf-tbl th[scope="row"] { font-size: var(--text-small); font-weight: 400; color: var(--color-text); text-align: left; vertical-align: top; padding: 12px 14px; border-bottom: var(--line); white-space: normal; min-width: 7rem; }
+.mf-tbl tr:last-child th[scope="row"] { border-bottom: 0; }
+.mf-tbl .kf-value { font-size: var(--text-small); }
+.mf-tbl .kf-toggle { font: inherit; }
+.kf-bare { display: grid; gap: var(--gap-item); justify-items: start; }
+.kf-bare .table-box { width: 100%; }
+.addr-list { display: grid; gap: 6px; list-style: none; margin: 0; padding: 0; }
+.hood-summary { display: grid; gap: var(--gap-item); }
+.hood-summary .prose { margin: 0; }
+
+/* Header on phones (below 768px): the name and Connect, then the search field on its own full-width row, then How it
+   it works, Contributors and the outlined Add an app. Nothing hides behind a menu. */
+.top-connect { display: contents; }
+@media (max-width: 47.99rem) {
+  .top { position: static; }
+  .top-row, .top-row:has(.acct-wrap) { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "brand connect" "search search" "nav add"; gap: 8px var(--gap-item); flex-wrap: nowrap; }
+  .top-row > .brand { grid-area: brand; }
+  .top-connect { grid-area: connect; display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
+  .top-row > .hsearch { grid-area: search; position: relative; flex: none; max-width: none; width: 100%; }
+  .hsearch-toggle { display: none !important; }
+  .hsearch-field, .hsearch-open .hsearch-field { display: block; position: relative; inset: auto; padding: 0; }
+  .hsearch input { min-height: 44px; font-size: var(--text-body); }
+  .top-row > .top-nav { grid-area: nav; display: flex; gap: var(--gap-item); }
+  .top-row > .site-menu { display: none; }
+  .top-row > .top-add { grid-area: add; display: inline-flex; margin: 0; }
+}

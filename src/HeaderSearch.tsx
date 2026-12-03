@@ -36,13 +36,25 @@ export function useMedia(query: string): boolean {
 /** Matches shown in the dropdown. */
 export const HEADER_MATCHES = 6;
 
-export type SearchEntry = Pick<SubjectSummary, "id" | "name" | "oneLine" | "logo" | "main" | "contracts">;
+export type SearchEntry = Pick<SubjectSummary, "id" | "name" | "oneLine" | "logo" | "main" | "contracts" | "tokens">;
+
+/** The token of an entry a text names (its symbol or name, case-insensitive), or null. Never for an address or a domain. */
+export function tokenMatch(s: Pick<SearchEntry, "tokens">, raw: string): string | null {
+  const t = raw.trim().replace(/^\$/, "").toLowerCase();
+  if (t.length < 2 || !s.tokens?.length) return null;
+  const q = parseLookup(raw);
+  if (q.kind === "address" || q.kind === "domain") return null;
+  return s.tokens.find((x) => x.toLowerCase() === t) ?? s.tokens.find((x) => x.toLowerCase().startsWith(t)) ?? s.tokens.find((x) => x.toLowerCase().includes(t)) ?? null;
+}
 
 /** What the dropdown offers for a text: the matching projects, else a page to create for a domain or an address. Pure. */
 export function searchOptions(entries: SearchEntry[], raw: string): { matches: SearchEntry[]; create: string | null } {
   const t = raw.trim();
   if (!t) return { matches: [], create: null };
-  const matches = entries.filter((s) => matchesNameOrDomain(s, t)).slice(0, HEADER_MATCHES);
+  // Projects by name, domain or contract first, then by the name or symbol of a token they list.
+  const byName = entries.filter((s) => matchesNameOrDomain(s, t));
+  const byToken = entries.filter((s) => !byName.includes(s) && tokenMatch(s, t));
+  const matches = [...byName, ...byToken].slice(0, HEADER_MATCHES);
   if (matches.length) return { matches, create: null };
   const q = parseLookup(t);
   return { matches, create: q.kind === "domain" ? q.domain : q.kind === "address" ? (q.chainId !== null ? `${q.chainId}:${q.address}` : q.address) : null };
@@ -211,7 +223,7 @@ export function HeaderSearch({ entries, home }: { entries: SearchEntry[]; home: 
                 <a href={subjectHref(m.id)} tabIndex={-1} onMouseEnter={() => setActive(i)} onClick={(e) => { e.preventDefault(); go(i); }}>
                   <SubjectLogo name={m.name} logo={m.logo} size={20} />
                   <span className="hsearch-name">{m.name}</span>
-                  <span className="hsearch-domain small">{m.id}</span>
+                  <span className="hsearch-domain small">{tokenMatch(m, q) && !matchesNameOrDomain(m, q) ? `Token ${tokenMatch(m, q)} · ${m.id}` : m.id}</span>
                 </a>
               </li>
             ))}

@@ -1,11 +1,11 @@
-import { GoodToKnowSection, LatestActivity, PlainWords, ProductHeader, ShotRow, SideColumn, UnderTheHood } from "./ProductPage";
+import { GoodToKnowSection, LatestActivity, PlainWords, ProductHeader, ShotRow, SideColumn, StatusMark, UnderTheHood } from "./ProductPage";
 import { questionAnchor, type Question } from "./questions";
 import { SaveStar } from "./saved";
 
 import { liveFirst, LIVENESS_TAG, type Liveness } from "./liveness";
 /** The record's tabs: Overview (key facts, summary), Record (filter, sections, one facts table) and Sources. */
 import { disputedCount, rowPatchListsOf, sentenceDispute, type Dispute, type Disputes, type SentenceChange } from "./changeResult";
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { createContext, Fragment, useContext, useEffect, useMemo, useState } from "react";
 import { EXPLORER } from "./config";
 import { jobLink, kindName, lineAnchor, payerName, shortHex } from "./format";
 import { addressText, historicFor, shortJobId } from "./addresses";
@@ -319,8 +319,14 @@ function ShowSome({ items, limit, className }: { items: JSX.Element[]; limit: nu
 
 /** The small grey tag beside an entry or line that is a test or past: "test network" or "past". Nothing for live. */
 export function LiveTag({ s }: { s: Liveness | undefined | null }) {
-  return s === "test" || s === "past" ? <span className="live-tag">{LIVENESS_TAG[s]}</span> : null;
+  const asMark = useContext(LiveTagAsMark);
+  if (s !== "test" && s !== "past") return null;
+  // Under the hood (revision 40): a status is a small mark whose words are its tooltip, never text beside the value.
+  if (asMark) return <StatusMark words={s === "test" ? "Test network" : "Past: no longer in use"} />;
+  return <span className="live-tag">{LIVENESS_TAG[s]}</span>;
 }
+/** True inside More facts: LiveTag shows a StatusMark. */
+const LiveTagAsMark = createContext(false);
 
 /** The status the page gives a contract at this address, if any (set while a page renders its Key facts). */
 let contractStatus: StatusOf = () => null;
@@ -581,11 +587,19 @@ function KeyFacts({ m, ui, exclude, bare = false }: { m: RecordModel; ui: Ui; ex
   const ordered = basicsOrder(rows);
   const first = Math.max(1, ordered.filter((r) => basicsRank(r.label) < BASICS_REST).length);
   const shown = all || ordered.length <= first ? ordered : ordered.filter((r, i) => i < first || r.label === openRow || s.open === keyFactTarget(r.label, r.value || r.accounts.map((a) => a.name).join(", "), r.lines.map((l) => l.id), r.lines[0]?.id ? originOfLine(r.lines[0].id, m.scope) : null).key);
-  return (
-    <section className={`keyfacts basics${bare ? " kf-bare" : " ov-sec"}`} aria-labelledby={bare ? undefined : "keyfacts-title"} aria-label={bare ? "More facts" : undefined}>
-      {!bare && <h2 id="keyfacts-title">The basics</h2>}
-      {/* Phones lay each row out as a small grid (label, badge and pencil over the value); the roles keep the table. */}
-      <table role="table">
+  const table = (
+      <table role="table" className={bare ? "tbl mf-tbl" : undefined}>
+        {/* More facts (revision 40): the shared table, with a quiet header row. */}
+        {bare && (
+          <thead>
+            <tr>
+              <th scope="col">Fact</th>
+              <th scope="col">Value</th>
+              <th scope="col"><span className="sr-only">Suggest a change</span></th>
+              <th scope="col"><span className="sr-only">Evidence</span></th>
+            </tr>
+          </thead>
+        )}
         <tbody role="rowgroup">
           {shown.map((r, i) => {
             const target = keyFactTarget(r.label, r.value || r.accounts.map((a) => a.name).join(", "), r.lines.map((l) => l.id), r.lines[0]?.id ? originOfLine(r.lines[0].id, m.scope) : null);
@@ -593,7 +607,7 @@ function KeyFacts({ m, ui, exclude, bare = false }: { m: RecordModel; ui: Ui; ex
             const url = src ? m.sourceList.find((x) => x.key === src)?.url ?? "" : r.url;
             return (
               <Fragment key={i}>
-                <tr className="has-pencil kf-row" role="row">
+                <tr className={bare ? "has-pencil mf-row" : "has-pencil kf-row"} role="row">
                   <th scope="row" role="rowheader">
                     {hasRowDetails(r) ? (
                       <button type="button" className="kf-toggle" aria-expanded={openRow === r.label} aria-controls={`kf-d-${i}`} onClick={() => setOpenRow(openRow === r.label ? null : r.label)}>
@@ -669,6 +683,25 @@ function KeyFacts({ m, ui, exclude, bare = false }: { m: RecordModel; ui: Ui; ex
           })}
         </tbody>
       </table>
+  );
+  if (bare)
+    return (
+      <LiveTagAsMark.Provider value={true}>
+        <section className="kf-bare" aria-label="More facts">
+          <div className="table-box">{table}</div>
+          {ordered.length > first && (
+            <button type="button" className="btn kf-more" aria-expanded={all} onClick={() => setAll(!all)}>
+              {all ? "Show fewer" : `Show all ${rows.length}`}
+            </button>
+          )}
+        </section>
+      </LiveTagAsMark.Provider>
+    );
+  return (
+    <section className="keyfacts basics ov-sec" aria-labelledby="keyfacts-title">
+      <h2 id="keyfacts-title">The basics</h2>
+      {/* Phones lay each row out as a small grid (label, badge and pencil over the value); the roles keep the table. */}
+      {table}
       {ordered.length > first && (
         <button type="button" className="linklike kf-more" aria-expanded={all} onClick={() => setAll(!all)}>
           {all ? "Show fewer" : `Show all ${rows.length}`}
@@ -880,7 +913,7 @@ function ChangeNote({ id, changes, refs, ui }: { id: string; changes: SentenceCh
   );
 }
 
-function Summary({ m, ui }: { m: RecordModel; ui: Ui }) {
+function Summary({ m, ui, firstOnly = false }: { m: RecordModel; ui: Ui; firstOnly?: boolean }) {
   const sg = useSuggest();
   const [note, setNote] = useState<string | null>(null);
   const [more, setMore] = useState(false);
@@ -890,11 +923,13 @@ function Summary({ m, ui }: { m: RecordModel; ui: Ui }) {
   // The first paragraph only, then "Read more" for the rest and the legend. A sentence opened from a link or a pencil in
   // a later paragraph opens the rest by itself.
   const later = paras.slice(1).some((p) => p.some((s) => sg.open === sentenceTarget(s.text).key || note === sentenceTarget(s.text).key));
-  const opened = more || later || paras.length < 2;
+  const opened = firstOnly || more || later || paras.length < 2;
+  // Under the hood's How it works: the first paragraph only, with its evidence dots, change marks and change panel.
+  const shownParas = firstOnly ? paras.slice(0, 1) : opened ? paras : paras.slice(0, 1);
   return (
-    <div className="summary ov-sec">
-      <h2>Summary</h2>
-      {(opened ? paras : paras.slice(0, 1)).map((p, i) => {
+    <div className={firstOnly ? "summary hood-summary" : "summary ov-sec"}>
+      {!firstOnly && <h2>Summary</h2>}
+      {shownParas.map((p, i) => {
         const openHere = p.find((s) => sg.open === sentenceTarget(s.text).key);
         const noteHere = p.find((s) => note === sentenceTarget(s.text).key && sentenceChanges(s).length);
         return (
@@ -929,7 +964,7 @@ function Summary({ m, ui }: { m: RecordModel; ui: Ui }) {
         </button>
       )}
       {opened && <SummaryRest changed={changed} m={m} />}
-      {opened && paras.length > 1 && !later && (
+      {!firstOnly && opened && paras.length > 1 && !later && (
         <button type="button" className="linklike read-more" aria-expanded={true} onClick={() => setMore(false)}>
           Show less
         </button>
@@ -1500,8 +1535,9 @@ export function OverviewTab({ m, ui, items, subjects, chainError = null, retryin
               me={me}
               graph={graph}
               openLines={ui.openLines}
-              summaryFirst={firstParagraph(page)}
-              moreFacts={page.infobox.some((r) => !HOOD_ELSEWHERE.test(r.label.trim())) ? <KeyFacts m={m} ui={ui} exclude={HOOD_ELSEWHERE} bare /> : null}
+              summary={m.summary.length > 0 ? <Summary m={m} ui={ui} firstOnly /> : null}
+              steps={<HowItWorks m={m} openLines={ui.openLines} bare />}
+              moreFacts={useKeyFacts(m).rows.some((r) => !HOOD_ELSEWHERE.test(r.label.trim())) ? <KeyFacts m={m} ui={ui} exclude={HOOD_ELSEWHERE} bare /> : null}
             />
           </div>
         </div>

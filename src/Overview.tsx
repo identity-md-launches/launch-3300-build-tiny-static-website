@@ -264,14 +264,12 @@ export function ExplainedText({ s, m, openLines }: { s: ExplainedSentence; m: Pi
 }
 
 /** 4. explained.how_it_works as numbered steps. A step opens the lines it rests on in place, under it, like a summary sentence. */
-export function HowItWorks({ m, openLines }: { m: RecordModel; openLines: (ids: string[]) => void }) {
+export function HowItWorks({ m, openLines, bare = false }: { m: RecordModel; openLines: (ids: string[]) => void; bare?: boolean }) {
   const [open, setOpen] = useState<number | null>(null);
   const steps = m.page?.explained?.howItWorks ?? [];
   if (!steps.length) return null;
   const all = m.sections.flatMap((x) => x.rows.map((r) => r.line));
-  return (
-    <section className="ov-sec how" aria-labelledby="how-title">
-      <h2 id="how-title">How it works</h2>
+  const list = (
       <ol className="steps">
         {steps.map((s, i) => {
           const refs = linesOf(m, s);
@@ -304,6 +302,13 @@ export function HowItWorks({ m, openLines }: { m: RecordModel; openLines: (ids: 
           );
         })}
       </ol>
+  );
+  // Under the hood's How it works fold shows the list alone; its steps still open their lines in place.
+  if (bare) return list;
+  return (
+    <section className="ov-sec how" aria-labelledby="how-title">
+      <h2 id="how-title">How it works</h2>
+      {list}
     </section>
   );
 }

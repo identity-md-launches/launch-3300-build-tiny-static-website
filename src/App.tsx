@@ -1139,7 +1139,9 @@ export default function App() {
           <HeaderSearch entries={searchEntries} home={!subject && !route.docs && !route.wallet && !route.contributors && !route.map} />
           <SiteMenu docs={!!route.docs} contributors={!!route.contributors} />
           <a className="btn top-add" href="#/add/">Add an app</a>
-          <Connect />
+          <div className="top-connect">
+            <Connect />
+          </div>
         </div>
       </header>
       <main id="root-main" tabIndex={-1}>
