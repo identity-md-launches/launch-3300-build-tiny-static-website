@@ -706,9 +706,12 @@ export interface DigestGraph {
   controlUnknown: boolean;
 }
 /** A page's graph part, or undefined when it gives no answers, things or links. */
+/** A page's listed chain and address pairs as graph contract ids. */
+export const graphContracts = (page: Pick<Page, "contracts">): string[] =>
+  page.contracts.map((c) => contractId(c.address, chainIdOf(c.chain))).filter((x): x is string => !!x);
 export function graphOf(page: Page): DigestGraph | undefined {
   if (!page.links?.length && !page.answers) return undefined;
-  const contracts = page.contracts.map((c) => contractId(c.address, chainIdOf(c.chain))).filter((x): x is string => !!x);
+  const contracts = graphContracts(page);
   return { things: page.things ?? [], links: page.links ?? [], contracts, controlUnknown: isNotChecked(page.answers?.who_controls_it?.text) };
 }
 /** The card fields of a page: category, app and the first listed screenshot whose slot the job declared. */

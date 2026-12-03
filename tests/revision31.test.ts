@@ -63,7 +63,7 @@ describe("A2, A3: a declared test network moves to Test networks with its tag", 
     expect(html(chains)).not.toContain("test network");
     const test = rows.find((r) => r.label === "Test networks")!;
     expect(html(test)).toContain("Staging Ledger");
-    expect(html(test)).toContain('class="live-tag">test network<');
+    expect(html(test)).toContain('aria-label="Test network"');
   });
   it("merges into a Test networks row given as a list, shown and deduplicated", () => {
     const rows = rowsOf([
@@ -75,7 +75,7 @@ describe("A2, A3: a declared test network moves to Test networks with its tag", 
     const h = html(test[0]!);
     expect(h).toContain("Signet");
     expect(h).toContain("Sepolia");
-    expect((h.match(/test network</g) ?? []).length).toBe(2);
+    expect((h.match(/aria-label="Test network"/g) ?? []).length).toBe(2);
     expect(html(rows.find((r) => r.label === "Chains")!)).not.toContain("Sepolia");
   });
 });

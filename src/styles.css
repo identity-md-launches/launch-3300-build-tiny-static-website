@@ -1745,3 +1745,29 @@ main h1, .home .hero h1, .tab h1 { font-size: 1.875rem; }
   .top-row > .site-menu { display: none; }
   .top-row > .top-add { grid-area: add; display: inline-flex; margin: 0; }
 }
+
+/* ==========================================================================
+   Revision 41: the older controls and Record take the shared styles.
+   ========================================================================== */
+/* Table | Map: the selected switch is outlined (its 1px border in text colour, a tinted fill), never black. These
+   selectors are as specific as the older .view-switch button[aria-pressed] rule and come later, so they win. */
+.view-switch > button[aria-pressed="true"], .view-switch > a[aria-pressed="true"] { border-color: var(--color-text); background: var(--color-bg-subtle); color: var(--color-text); }
+@media (hover: hover) { .view-switch > button:hover:not([aria-pressed="true"]), .view-switch > a:hover:not([aria-pressed="true"]) { background: var(--color-bg-subtle); } }
+/* The map's link-type filters: the shared outlined 44px control; a type that is off is quiet and struck through. */
+.map-chips .chip { min-height: 44px; padding: 0 14px; border: var(--line); border-radius: var(--radius-control); font-size: var(--text-small); }
+.map-chips .chip[aria-pressed="true"] { border-color: var(--color-text); background: var(--color-bg-subtle); color: var(--color-text); }
+.map-chips .chip[aria-pressed="false"] { background: var(--color-bg); color: var(--color-text-secondary); text-decoration: line-through; }
+/* Every pencil is a 44px target at every width (More facts, Record lines and the On chain facts). */
+.pencil, .ov-page .basics .kf-edit .pencil, .keyfacts .kf-edit .pencil { width: 44px; height: 44px; }
+@media (hover: none) { .pencil { width: 44px; height: 44px; } }
+.mf-tbl td.kf-edit { width: 52px; min-width: 52px; }
+.row-main .pencil { margin-top: -6px; margin-bottom: -6px; }
+/* Look it up: the Home screen's one filled button, 44px tall like every other button, in the body size. */
+.lookup input { min-height: 44px; height: 44px; }
+.lookup .btn-lookup { height: 44px; min-height: 44px; border-radius: var(--radius-control); padding: 0 var(--space-4); font-size: var(--text-body); }
+/* Record → On chain: the facts are the one table (.tbl) in its own sideways-scrolling box. */
+.fact-tbl th[scope="row"] { font-size: var(--text-small); font-weight: 400; color: var(--color-text); text-align: left; vertical-align: top; padding: 12px 14px; border-bottom: var(--line); white-space: normal; min-width: 12rem; }
+.fact-tbl .row-toggle { font-size: var(--text-small); }
+.fact-tbl td { font-size: var(--text-small); }
+.fact-tbl td .pencil { float: inline-end; margin-top: -12px; }
+.fact-tbl tr.fact-details > td, .fact-tbl tr.fact-links > td { min-width: 0; }

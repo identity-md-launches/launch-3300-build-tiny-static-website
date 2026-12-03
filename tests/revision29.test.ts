@@ -177,9 +177,9 @@ describe("test and past rows (6b5ff2b5)", () => {
       { label: "Run by", value: "Example Foundation" },
     ]);
     expect(rows.map((r) => r.label)).toEqual(["Products", "Run by", "Test networks"]);
-    expect(html(rows[2]!).match(/class="live-tag">test network</g)).toHaveLength(2);
+    expect(html(rows[2]!).match(/aria-label="Test network"/g)).toHaveLength(2);
     expect(html(rows[2]!).indexOf("Hoodi")).toBeLessThan(html(rows[2]!).indexOf("Preview sandbox"));
-    expect(html(rows[0]!).match(/live-tag/g)).toHaveLength(1);
+    expect(html(rows[0]!).match(/status-mark/g)).toHaveLength(1);
   });
   it("carries declared statuses through accounts, chains, tokens and lists", () => {
     const rows = rowsOf([
@@ -190,10 +190,10 @@ describe("test and past rows (6b5ff2b5)", () => {
     expect(rows.map((r) => r.label)).toEqual(["Official accounts", "Run by", "Products"]);
     const h = html(rows[0]!);
     expect(h.indexOf("@new on X")).toBeLessThan(h.indexOf("@old on X"));
-    expect(h).toContain('class="live-tag">past<');
+    expect(h).toContain('aria-label="Past: no longer in use"');
     const blank = { url: "", note: "", lines: [], channel: null, badge: null, status: null, accounts: [], tokens: [], values: [] };
     const chains = { ...blank, label: "Chains", value: "", items: [{ name: "Base", text: "", url: "", address: "", chain: "", explorer: "", status: "past" }, { name: "Ethereum", text: "", url: "", address: "", chain: "", explorer: "" }] } as KeyRow;
-    expect(html(chains)).toMatch(/Ethereum<\/li><li>Base<span class="live-tag">past/);
+    expect(html(chains)).toMatch(/Ethereum<\/li><li>Base<span class="status-mark[^"]*"[^>]*aria-label="Past: no longer in use"/);
   });
   it("a past contract's own row goes last, before the row limit applies", () => {
     const addr = "0x1111111111111111111111111111111111111111";

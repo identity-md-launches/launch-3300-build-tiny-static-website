@@ -2,7 +2,7 @@ import { GoodToKnowSection, LatestActivity, PlainWords, ProductHeader, ShotRow, 
 import { questionAnchor, type Question } from "./questions";
 import { SaveStar } from "./saved";
 
-import { liveFirst, LIVENESS_TAG, type Liveness } from "./liveness";
+import { liveFirst, type Liveness } from "./liveness";
 /** The record's tabs: Overview (key facts, summary), Record (filter, sections, one facts table) and Sources. */
 import { disputedCount, rowPatchListsOf, sentenceDispute, type Dispute, type Disputes, type SentenceChange } from "./changeResult";
 import { createContext, Fragment, useContext, useEffect, useMemo, useState } from "react";
@@ -45,7 +45,7 @@ import type { Activity, ShotRef } from "./useActivity";
 import { fetchShot } from "./api";
 import { AskTheContract, GoDeeper, Gallery, HowItWorks, ProjectHeader } from "./Overview";
 import { AtAGlance, Checklist, Connections, withOwn } from "./Explorer";
-import { graphOf, graphPages } from "./model";
+import { graphContracts, graphOf, graphPages } from "./model";
 import { OutdatedNote, ReaderNote, StillReading } from "./Home";
 import { ChangePanel, evidenceOf, Pencil, PendingTag, useSuggest, startAnswer } from "./Suggest";
 import { formatNumbers } from "./numbers";
@@ -318,15 +318,12 @@ function ShowSome({ items, limit, className }: { items: JSX.Element[]; limit: nu
 }
 
 /** The small grey tag beside an entry or line that is a test or past: "test network" or "past". Nothing for live. */
-export function LiveTag({ s }: { s: Liveness | undefined | null }) {
-  const asMark = useContext(LiveTagAsMark);
+export function LiveTag({ s, inButton = false }: { s: Liveness | undefined | null; inButton?: boolean }) {
   if (s !== "test" && s !== "past") return null;
-  // Under the hood (revision 40): a status is a small mark whose words are its tooltip, never text beside the value.
-  if (asMark) return <StatusMark words={s === "test" ? "Test network" : "Past: no longer in use"} />;
-  return <span className="live-tag">{LIVENESS_TAG[s]}</span>;
+  // B6 (revision 41, on every screen, Record included): a status is a small mark whose words are its tooltip, never
+  // text beside the value. The words stay in the mark's accessible name.
+  return <StatusMark words={s === "test" ? "Test network" : "Past: no longer in use"} focusable={!inButton} />;
 }
-/** True inside More facts: LiveTag shows a StatusMark. */
-const LiveTagAsMark = createContext(false);
 
 /** The status the page gives a contract at this address, if any (set while a page renders its Key facts). */
 let contractStatus: StatusOf = () => null;
@@ -686,7 +683,6 @@ function KeyFacts({ m, ui, exclude, bare = false }: { m: RecordModel; ui: Ui; ex
   );
   if (bare)
     return (
-      <LiveTagAsMark.Provider value={true}>
         <section className="kf-bare" aria-label="More facts">
           <div className="table-box">{table}</div>
           {ordered.length > first && (
@@ -695,7 +691,6 @@ function KeyFacts({ m, ui, exclude, bare = false }: { m: RecordModel; ui: Ui; ex
             </button>
           )}
         </section>
-      </LiveTagAsMark.Provider>
     );
   return (
     <section className="keyfacts basics ov-sec" aria-labelledby="keyfacts-title">
@@ -1431,8 +1426,9 @@ export function OverviewTab({ m, ui, items, subjects, chainError = null, retryin
   // Connections and Used by: every page's explorer data, with the page shown read from the page itself.
   const own = page ? graphOf(page) : undefined;
   // A page built before the explorer keys has no links of its own, but other pages may still point at it: it is a
-  // reverse-link target with an empty graph, so Used by still shows.
-  const me = page ? { id: m.subject.id, name, ...(own ?? { things: [], links: [], contracts: [], controlUnknown: true }), ...(page.oneLine ? { what: page.oneLine } : {}) } : null;
+  // reverse-link target with no links but its listed contracts (as graphOf converts them), so Used by still shows a
+  // newer page that points at one of those contracts.
+  const me = page ? { id: m.subject.id, name, ...(own ?? { things: [], links: [], contracts: graphContracts(page), controlUnknown: true }), ...(page.oneLine ? { what: page.oneLine } : {}) } : null;
   const graph = withOwn(graphPages(subjects.map((s) => ({ id: s.id, name: s.name ?? s.id, graph: s.graph, ...(s.oneLine ? { oneLine: s.oneLine } : {}) }))), me);
   return (
     <section className="tab ov-page" aria-labelledby="record-title">
@@ -2148,7 +2144,7 @@ function LineRow({ row, ctx, facts }: { row: RecordRow; ctx: Ctx; facts: Set<str
           ) : (
             <span className="row-text">{formatNumbers(line.text)}</span>
           )}
-          <LiveTag s={line.status} />
+          <LiveTag s={line.status} inButton />
           <span className="row-meta">
             {settled ? (
               <>
@@ -2182,7 +2178,8 @@ function LineRow({ row, ctx, facts }: { row: RecordRow; ctx: Ctx; facts: Set<str
 function FactTable({ rows, ctx }: { rows: RecordRow[]; ctx: Ctx }) {
   const sg = useSuggest();
   return (
-    <table className="fact-table">
+    <div className="table-box">
+    <table className="tbl fact-tbl">
       <caption className="sr-only">On-chain facts</caption>
       <thead>
         <tr>
@@ -2213,7 +2210,7 @@ function FactTable({ rows, ctx }: { rows: RecordRow[]; ctx: Ctx }) {
                       {/* Each check says what it is, as a standalone proof row does; a disputed one says so instead. */}
                       {disputed ? <SettleMark s={disputed} ctx={ctx} /> : stale ? <SettleMark s={stale} ctx={ctx} /> : <KindMark kind="proof" />}
                       <span className="block">{f.name}</span>
-                      <LiveTag s={row.line.status} />
+                      <LiveTag s={row.line.status} inButton />
                     </span>
                   </button>
                   {row.origin?.raised && <span className="by small block">raised by <PayerLink name={row.origin.payer} address={row.origin.payerAddr} /></span>}
@@ -2269,6 +2266,7 @@ function FactTable({ rows, ctx }: { rows: RecordRow[]; ctx: Ctx }) {
         })}
       </tbody>
     </table>
+    </div>
   );
 }
 

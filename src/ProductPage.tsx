@@ -37,9 +37,10 @@ export function AddrCell({ address }: { address: string }) {
 }
 
 /** A status as a small mark; its words are its tooltip and its accessible name, never text beside the value. */
-export function StatusMark({ words, tone = "quiet" }: { words: string; tone?: "quiet" | "warn" }) {
+export function StatusMark({ words, tone = "quiet", focusable = true }: { words: string; tone?: "quiet" | "warn"; focusable?: boolean }) {
+  // Inside a button (focusable false) the mark is not a second tab stop: its words join the button's name.
   return (
-    <span className={`status-mark status-${tone}`} tabIndex={0} role="img" aria-label={words} data-tip={words} title={words}>
+    <span className={`status-mark status-${tone}`} tabIndex={focusable ? 0 : undefined} role="img" aria-label={words} data-tip={words} title={words}>
       <span aria-hidden="true" className="status-dot" />
     </span>
   );
@@ -244,7 +245,7 @@ export function GoodToKnowSection({ m, page, openLines }: { m: RecordModel; page
 
 /* ---------- 11a. Latest activity ---------- */
 
-type ActState = { st: "reading" } | { st: "error"; why: string } | { st: "done"; rows: ActivityRow[]; names: Map<string, string>; reachedStart: boolean };
+type ActState = { st: "reading" } | { st: "error"; why: string } | { st: "done"; rows: ActivityRow[]; names: Map<string, string>; reachedStart: boolean; error: string | null };
 
 export function LatestActivity({ page }: { page: Page }) {
   const entries = page.activity ?? [];
@@ -270,7 +271,7 @@ export function LatestActivity({ page }: { page: Page }) {
           }
         }),
       );
-      if (live) setState({ st: "done", rows, names, reachedStart: r.reachedStart });
+      if (live) setState({ st: "done", rows, names, reachedStart: r.reachedStart, error: r.error });
     })().catch((e: unknown) => live && setState({ st: "error", why: e instanceof Error ? e.message : String(e) }));
     return () => {
       live = false;
@@ -315,6 +316,14 @@ export function LatestActivity({ page }: { page: Page }) {
               );
             })}
           </ul>
+        )}
+        {state.st === "done" && state.rows.length > 0 && state.error && (
+          <p className="error">
+            Some of the newest blocks could not be read: {state.error}.{" "}
+            <button type="button" className="btn btn-small" onClick={() => setRound((n) => n + 1)}>
+              Try again
+            </button>
+          </p>
         )}
       </div>
       <p className="quiet small">Read live from a public node by your browser. No wallet needed.</p>
@@ -386,6 +395,16 @@ export function tokenRows(page: Page, kfRow?: KeyRow): TokenRow[] {
   const of = statusOfContract(page.contracts);
   const check = page.checklist?.[1];
   const label = kfRow?.label ?? raw?.label ?? "Tokens";
+  const mintOf = (texts: string[]) => texts.find((x) => /\b(mint|created?|cap|fixed|new tokens|supply)\b/i.test(x));
+  // A page whose tokens are only in explained.tokens (no Tokens fact) still lists them, without an address.
+  if (!parsed.length)
+    return (page.explained?.tokens ?? [])
+      .filter((x) => x.token.trim())
+      .map((x) => {
+        const texts = x.sentences.map((y) => y.text);
+        const mint = mintOf(texts);
+        return { name: x.token.trim(), what: texts.find((t) => t !== mint) ?? "", chains: [], status: "live" as Liveness, more: mint ?? "Not checked yet." };
+      });
   return parsed
     .filter((t) => tokenLabel(t))
     .map((t, i) => {
@@ -567,7 +586,7 @@ export function SideColumn({ m, page, name, me, graph }: { m: RecordModel; page:
       ),
       quiet: !users.length,
     },
-    { k: "Checked", v: `${all.length.toLocaleString("en-US")} lines, ${proofs.toLocaleString("en-US")} of them proofs` },
+    { k: "Checked", v: `${plural(all.length, "line")}, ${proofs.toLocaleString("en-US")} of them ${proofs === 1 ? "a proof" : "proofs"}` },
   ];
   return (
     <aside className="pp-side" aria-label={`${name} at a glance`}>

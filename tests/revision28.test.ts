@@ -89,7 +89,7 @@ describe("status tags and short lists (e53252d3)", () => {
     expect(h).not.toContain("FOUR");
   });
   it("a single Test networks value has its grey tag", () => {
-    expect(html(row("Test networks", "Sepolia"))).toContain('class="live-tag">test network<');
+    expect(html(row("Test networks", "Sepolia"))).toContain('aria-label="Test network"');
   });
   it("a token's explicit status is carried and puts it after the live ones, tagged", () => {
     const old = valueItemOf({ name: "OLD", text: "first token", status: "past" })!;
@@ -98,12 +98,13 @@ describe("status tags and short lists (e53252d3)", () => {
     const h = html(row("Tokens", "", { tokens }));
     expect(h.indexOf("SOL")).toBeLessThan(h.indexOf("OLD"));
     expect(h.indexOf("EX")).toBeLessThan(h.indexOf("OLD"));
-    expect(h).toContain('class="live-tag">past<');
+    expect(h).toContain('aria-label="Past: no longer in use"');
   });
   it("the proof table is live first and tagged", () => {
     const src = readFileSync("src/Record.tsx", "utf8");
     expect(src).toContain('const shownFacts = liveFirst(factRows.filter(keep), (r) => r.line.status ?? "live");');
-    expect(src).toContain("<LiveTag s={row.line.status} />");
+    // Revision 41: inside the row's button the status mark is not a second tab stop.
+    expect(src).toContain("<LiveTag s={row.line.status} inButton />");
   });
   it("the instructions name the status field on values and lines", () => {
     const r = readFileSync("templates/instructions/rebuild.txt", "utf8");

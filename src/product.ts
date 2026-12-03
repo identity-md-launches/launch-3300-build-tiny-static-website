@@ -182,13 +182,20 @@ interface RawLog {
 const isRangeError = (msg: string) => /range|too many|limit|exceed|10000|block/i.test(msg);
 
 /**
- * Reads the newest uses. Every listed chain gets its newest chunk first; only then does the ten-result rule apply, and
- * the chains are read in turn, newest block back, until ten are found, every chain reached its floor or 20
- * eth_getLogs POSTs were sent in all. The floor is start_block on the main contract's chain (mainChain, else the first
- * entry's) and block 0 elsewhere. Every POST counts, an endpoint fallback and a smaller range retried after a "range
- * too large" answer included. The rows are then ordered by their blocks' actual times across chains, newest first.
+ * Reads the newest uses. Every listed chain gets its newest chunk first. The chains are then read in turn, newest block
+ * back, while fewer than ten rows are found, or while a chain's next unscanned block is newer than the tenth-newest row
+ * (by block time, across chains), until every chain reached its floor or 20 eth_getLogs POSTs were sent in all. The
+ * floor is start_block on the main contract's chain only (mainChain; the first entry's chain when no main contract is
+ * known) and block 0 elsewhere. Every POST counts, an endpoint fallback and a smaller range retried after a "range too
+ * large" answer included; a range that failed is never widened again. An RPC error that no later read resolved is
+ * returned as error, and thrown when no row was found, so the page can say so and offer to try again.
  */
-export async function scanActivity(entries: ActivityEvent[], startBlock: number | null, rpc: Rpc = publicRpc, mainChain: number | null = null): Promise<{ rows: ActivityRow[]; requests: number; reachedStart: boolean }> {
+export async function scanActivity(
+  entries: ActivityEvent[],
+  startBlock: number | null,
+  rpc: Rpc = publicRpc,
+  mainChain: number | null = null,
+): Promise<{ rows: ActivityRow[]; requests: number; reachedStart: boolean; error: string | null }> {
   const budget: LogBudget = { left: ACTIVITY_MAX_REQUESTS, sent: 0 };
   /** Charges a call a custom rpc did not charge itself (one POST per call). */
   const getLogs = async (chainId: number, params: unknown[]) => {
@@ -204,7 +211,7 @@ export async function scanActivity(entries: ActivityEvent[], startBlock: number 
     }
   };
   const chainIds = [...new Set(entries.map((e) => e.chainId))];
-  const home = mainChain !== null && chainIds.includes(mainChain) ? mainChain : chainIds[0];
+  const home = mainChain === null ? chainIds[0] : chainIds.includes(mainChain) ? mainChain : null;
   const chains = await Promise.all(
     chainIds.map(async (chainId) => {
       const mine = entries.filter((e) => e.chainId === chainId);
@@ -216,7 +223,21 @@ export async function scanActivity(entries: ActivityEvent[], startBlock: number 
       }
       const latest = Number(BigInt((await rpc(chainId, "eth_blockNumber", [])) as string));
       const floor = chainId === home ? Math.min(latest, Math.max(0, startBlock ?? 0)) : 0;
-      return { chainId, bySel, addresses: [...new Set(mine.map((e) => e.address))], to: latest, floor, span: ACTIVITY_CHUNK, done: false, chunks: 0 };
+      return {
+        chainId,
+        bySel,
+        addresses: [...new Set(mine.map((e) => e.address))],
+        to: latest,
+        floor,
+        span: ACTIVITY_CHUNK,
+        maxSpan: 50_000,
+        /** The floor was read. */
+        reached: false,
+        /** Stopped: floor reached, a failure, or its next block is older than the tenth row. */
+        done: false,
+        /** The last read's error, cleared by a later read that worked. */
+        err: null as string | null,
+      };
     }),
   );
   const rows: ActivityRow[] = [];
@@ -233,17 +254,21 @@ export async function scanActivity(entries: ActivityEvent[], startBlock: number 
           return;
         }
         const msg = e instanceof Error ? e.message : String(e);
+        c.err = msg;
         if (c.span > 50 && isRangeError(msg)) {
-          c.span = Math.max(50, Math.floor(c.span / 2));
+          // Never widen past a range that was refused.
+          c.maxSpan = Math.max(50, Math.floor(c.span / 2));
+          c.span = c.maxSpan;
           if (budget.left <= 0) {
             spent = true;
             return;
           }
           continue;
         }
-        throw e;
+        c.done = true;
+        return;
       }
-      c.chunks++;
+      c.err = null;
       let found = 0;
       for (const l of logs) {
         const cands = c.bySel.get(String(l.topics?.[0] ?? "").toLowerCase()) ?? [];
@@ -258,41 +283,60 @@ export async function scanActivity(entries: ActivityEvent[], startBlock: number 
           // A log that does not decode with the page's signature is left out.
         }
       }
-      if (from <= c.floor) c.done = true;
+      if (from <= c.floor) c.reached = c.done = true;
       c.to = from - 1;
-      // Few results: widen the next chunk, up to 50,000 blocks.
-      if (!found) c.span = Math.min(50_000, c.span * 2);
+      // Few results: widen the next chunk, up to 50,000 blocks or the last range that was refused.
+      if (!found) c.span = Math.min(c.maxSpan, c.span * 2);
       return;
     }
   };
-  // Every chain's newest chunk first, then in turn until ten are found.
+  const times = new Map<string, number>();
+  const newestFirst = (a: ActivityRow, b: ActivityRow) =>
+    (b.time ?? 0) - (a.time ?? 0) || (a.chainId === b.chainId ? b.block - a.block || b.logIndex - a.logIndex : 0);
+  // Every chain's newest chunk first, then in turn while a chain could still hold one of the ten newest.
   for (const c of chains) if (!spent) await readChunk(c);
-  while (!spent && rows.length < ACTIVITY_LIMIT && budget.left > 0) {
-    const open = chains.filter((c) => !c.done);
+  while (!spent && budget.left > 0) {
+    let open = chains.filter((c) => !c.done);
     if (!open.length) break;
-    for (const c of open) if (!spent && rows.length < ACTIVITY_LIMIT) await readChunk(c);
+    if (rows.length >= ACTIVITY_LIMIT) {
+      const timed = (await withTimes(rows, rpc, times)).sort(newestFirst);
+      const tenth = timed[ACTIVITY_LIMIT - 1]!.time;
+      if (tenth === undefined) break;
+      for (const c of open) {
+        const t = await blockTime(c.chainId, c.to, rpc, times);
+        // A chain whose next unscanned block is older than the tenth row cannot add one of the ten newest.
+        if (t !== undefined && t < tenth) c.done = true;
+      }
+      open = open.filter((c) => !c.done);
+      if (!open.length) break;
+    }
+    for (const c of open) if (!spent) await readChunk(c);
   }
-  const timed = await withTimes(rows, rpc);
-  timed.sort((a, b) => (b.time ?? 0) - (a.time ?? 0) || (a.chainId === b.chainId ? b.block - a.block || b.logIndex - a.logIndex : 0));
-  return { rows: timed.slice(0, ACTIVITY_LIMIT), requests: budget.sent, reachedStart: chains.find((c) => c.chainId === home)?.done ?? false };
+  const timed = (await withTimes(rows, rpc, times)).sort(newestFirst);
+  const error = chains.find((c) => c.err)?.err ?? null;
+  if (!timed.length && error) throw new Error(error);
+  const main = home === null ? undefined : chains.find((c) => c.chainId === home);
+  return { rows: timed.slice(0, ACTIVITY_LIMIT), requests: budget.sent, reachedStart: startBlock !== null && !!main?.reached, error };
 }
 
-/** Block times for the rows, one eth_getBlockByNumber per block (failures leave the time out). */
-export async function withTimes(rows: ActivityRow[], rpc: Rpc = publicRpc): Promise<ActivityRow[]> {
-  const blocks = new Map<string, number>();
-  await Promise.all(
-    [...new Set(rows.map((r) => `${r.chainId}:${r.block}`))].map(async (k) => {
-      const [c, b] = k.split(":").map(Number);
-      try {
-        const blk = (await rpc(c!, "eth_getBlockByNumber", [hex(b!), false])) as { timestamp?: string } | null;
-        if (blk?.timestamp) blocks.set(k, Number(BigInt(blk.timestamp)) * 1000);
-      } catch {
-        /* time left out */
-      }
-    }),
-  );
+/** A block's time in ms (cached; a failure leaves it undefined). Not an eth_getLogs call: outside the 20. */
+async function blockTime(chainId: number, block: number, rpc: Rpc, cache: Map<string, number>): Promise<number | undefined> {
+  const k = `${chainId}:${block}`;
+  if (cache.has(k)) return cache.get(k);
+  try {
+    const blk = (await rpc(chainId, "eth_getBlockByNumber", [hex(block), false])) as { timestamp?: string } | null;
+    if (blk?.timestamp) cache.set(k, Number(BigInt(blk.timestamp)) * 1000);
+  } catch {
+    /* time left out */
+  }
+  return cache.get(k);
+}
+
+/** Block times for the rows, one eth_getBlockByNumber per block not yet in the cache (failures leave the time out). */
+export async function withTimes(rows: ActivityRow[], rpc: Rpc = publicRpc, cache = new Map<string, number>()): Promise<ActivityRow[]> {
+  await Promise.all([...new Set(rows.map((r) => `${r.chainId}:${r.block}`))].map((k) => blockTime(Number(k.split(":")[0]), Number(k.split(":")[1]), rpc, cache)));
   return rows.map((r) => {
-    const t = blocks.get(`${r.chainId}:${r.block}`);
+    const t = cache.get(`${r.chainId}:${r.block}`);
     return t ? { ...r, time: t } : r;
   });
 }

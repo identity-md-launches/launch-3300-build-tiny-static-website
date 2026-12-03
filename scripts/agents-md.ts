@@ -70,9 +70,9 @@ A pasted link is reduced to its host, even an explorer link with an address in i
 until the current scan of Ethereum has settled. With no match, a domain or an address then shows "No page yet for
 <input>" with the price, a chain picker when the input is an address, "Research to start from" (leads, below) and
 "Add this project", which reads Ethereum and the price again and then opens the first-page dialog; plain text that is
-neither is asked for another name or a website or contract address. Every other page has a compact search field in
-the header between the site name and "How it works" (below 768 pixels, a search icon that opens it at full width; on
-Home it appears once the big box has scrolled out of view): matches show in a dropdown (logo, name, domain), Enter
+neither is asked for another name or a website or contract address. Every page also has the header's search field
+"Search an app, contract, token or address" (below 768 pixels it is a full-width row of its own; see "Current layout"):
+matches show in a dropdown (logo, name, domain), Enter
 opens the first, and with no match a domain or address is offered as "Create the page for <text>", which opens Home
 with the bar filled in. A subject's **Related** entries link to its page when one exists (matched the
 same way), else "Add this project" opens the home bar filled in with the related id.
@@ -109,57 +109,61 @@ ${fence(currentOpening)}
 \`the project whose main contract is <address> on chain <id>\` without a domain, such as
 \`${describeSubject(EXAMPLE_REF)}\`. A job with the current instruction file and that description is not read.
 
-## Current layout (revision 36)
+## Current layout (revision 41)
 
-**Home** (\`#/\`). The heading "Find new projects: what they promise, what they do, and what people say." with the line
-about IMD under it, then the one search bar and "Look it up". The search field's label is for screen readers only;
-its placeholder carries the same words, and no label text is visible. Under it comes **Projects**: the filter buttons
-(All, Needs a rebuild, Saved), and beside "Sort by" a **Cards | List** switch. Cards is the default, and the choice is
-kept in this browser (\`localStorage\` key \`swarmpedia.homeView\`). Above both views are category chips: "All" and one
-chip per category that has at least one project, each with its count. A chip filters both views. "All" stays visible
-while a category is chosen, and a search that leaves no project in the chosen category clears it, so the search's
-matches show under All.
-- A **card** shows the first screenshot cropped from the top at 16 by 10 (with no screenshot, the logo centred on a
-  light tinted tile), then the logo and name, one_line, the category chip, a small outlined play button that opens
-  the app in a new tab (the app label is its tooltip) and "Dive in", which opens the project page. A card shows no
-  counts of kinds and nothing about disputes.
-- A **List row** shows the logo, name, one_line, category, the play button and "Last built <date>". The date is the
-  completion of the page job that built the page shown, the same date About this page gives. The "Recently changed"
-  sort still uses the newest result of any kind. The existing sort options stay.
-- Logos: when a stored or published digest names a logo hash this browser has not read, Home downloads
-  \`api.imd.fun/artifacts/<hash>\`, checks the bytes against that hash and the PNG rules, and uses the same image for the
-  tile, the card heading and the List row. A project with no usable logo shows its initial.
-- The three example cards (proof, statement, claim) come after the directory, so a phone's first screen shows the
-  projects. At 390 pixels the filter buttons take one row, and Cards | List and Sort by share the next.
+The design pass of revision 39 with the review fixes of revisions 40 and 41. Inter in one scale, white cards with a
+1px line and 16 pixel corners, every button 44 pixels tall with one filled button per screen, one table style, and
+every status a small mark whose words are its tooltip. A section with no data is left out, so a page built before
+these keys existed still shows cleanly.
 
-**Overview** (\`#/s/<id>\`). One column, at most 760 pixels wide, with 40 pixels between sections, in this order. A
-section with no data is left out, so a page built before these keys existed still shows cleanly.
-1. **Header**: logo, name, one_line, a small category chip and the save star. On the right is a filled button with
-   \`app.label\` that opens \`app.url\` in a new tab. With no \`app\` there is no button.
-2. **Screenshots**: one large image (rounded corners, thin border), under it the caption, "1 of 4" and the address it
-   was captured from, then a row of thumbnails. A thumbnail or the left and right arrow keys change the image. Only
-   the first usable file is downloaded up front. Another file is downloaded when it is selected, and until then its
-   thumbnail shows its number. A 1 by 1 file, or one that fails a check, is skipped.
-3. **Summary**: the first paragraph only, then "Read more", which opens the rest with the legend. Clicking a sentence
-   opens "This rests on" (its lines) in place under the paragraph.
-4. **How it works**: \`explained.how_it_works\` as numbered steps. Clicking a step (or Enter) opens the same
-   "This rests on" list in place under the step, and each line in it links to Record. The step's kind is a small
-   quiet mark at its end, not a coloured label. A sentence with a missing or unknown kind shows no mark.
-5. **The basics**: the Key facts as a plain list, the label on the left and the value on the right. The order is
-   verified links (channels), tokens with their addresses and a copy button, runs on, founder or team, then the rest
-   behind "Show all". Each row keeps its pencil, and its status is a small mark at the end of the row. On phones the
-   mark is the status icon alone, and its words stay in the tooltip and for screen readers.
-6. **Ask the contract**: one card per \`ask\` entry with the question and "Ask now". The visitor's browser makes the
-   \`eth_call\` on a public RPC for that chain (a list by chain id in \`src/ask.ts\`, including Arbitrum Nova 42170), with
-   no wallet. It decodes the answer by \`returns\` and shows it with its unit, the block number and the block time,
-   beside the value recorded on the page ("On this page"). When they differ it says "Changed since this page was
-   built". A \`string\` is compared exactly (case counts), an \`address\` by its hex, a \`bool\` as true or false, and a
-   \`uint\` by its digits. On an RPC error it says so and offers "Try again".
-7. **Go deeper**: four rows that open in place. "The token" holds \`explained.tokens\`, one block per token (the label
-   stays "The token" for any number of tokens). "The contracts" holds \`explained.contracts\`, with the who_can_change
-   sentences under "Who can change it" and the what_it_means sentences under "What that means for you". "Not known
-   yet" holds the open questions, with their count. "Full record" holds the counts and a link to the Record tab.
-8. **Related** and **About this page** follow, as before.
+**Header, on every page.** The site name, a search field "Search an app, contract, token or address", How it works,
+Contributors, "Add an app" (outlined, opens \`#/add/\`) and Connect (outlined). Below 768 pixels the header takes three
+rows: the name and Connect; the search field at full width; How it works and Contributors beside Add an app. Nothing
+hides behind a menu. Typing shows matches in a dropdown (logo, name, domain); Enter opens the first; with no match a
+domain or address is offered as "Create the page for <text>", which opens Home with the bar filled in.
+
+**Home** (\`#/\`). The heading "See what an onchain app really does before you use it." and under it "What it does, who
+is in charge, and what it stands on, in plain words. Checked against the contracts by IMD, a swarm of AI agents."
+Then the one Look it up bar (its label is for screen readers only; the placeholder carries the same words), which
+searches and adds. Then:
+- **Recently updated**: up to six image cards, the most recently added or rebuilt page first, "New" on a page's first
+  version. A card has the first screenshot at 16 by 10 (the logo on a tinted tile without one), logo, name, category
+  chip, one_line, "In charge:" from answers and the first good_to_know sentence on a tinted strip; a page without
+  answers shows "Needs a rebuild".
+- **What apps here are built on**: one small card per thing at least two pages point at with built_on or paid_in, with
+  its kind chip and "N apps here". A card filters All apps to those apps.
+- **All apps**: one table, App (logo, name, one_line), In charge, Built on, Used by, with the sort, the category chips
+  and the Saved and Needs a rebuild filters above it, and a **Table | Map** switch (Map opens \`#/map\`). The selected
+  switch is outlined, not filled.
+
+The three example cards (proof, statement, claim) are on **How it works** (\`#/docs\`), not on Home.
+
+**Overview** (\`#/s/<id>\`). At most 1180 pixels wide: a reading column of at most 760 pixels and, from 1024 pixels, a
+320 pixel side column (under the header on a phone). Top to bottom:
+1. **Header**: 64 pixel logo, name, one_line at 19 pixels, chips for category and chain.
+2. **Side column**: "Open the app" (the one filled button), Save, then In charge, Built on, Its tokens, Used by and
+   Checked ("N lines, M of them proofs"), then "See it on the map" and "Add or fix something" (outlined).
+3. **Screenshots**: up to three at 16 by 10 with 14 pixel corners; a click opens the large viewer.
+4. **In plain words**: What you do there, Who is in charge, What it stands on (from answers); a row opens its lines.
+5. **Good to know**: one bordered row per good_to_know entry with a round icon by tone, the sentence, its kind as a
+   small mark and "See why". An open row has "Ask the swarm to check", which opens Suggest changes with the sentence
+   filled in. A page without good_to_know builds these rows from its checklist.
+6. **Latest activity**, only with activity: the ten newest uses across the listed chains, read live with \`eth_getLogs\`
+   on public RPCs with no wallet, newest block back in chunks, until ten are found and no chain's next unread block
+   can be newer than the tenth, start_block is reached on the main contract's chain, or 20 requests are made. ENS
+   names where a wallet has one, how long ago, a link to the transaction. An RPC error that no later read resolved says
+   so with "Try again".
+7. **Under the hood**: fold-out rows, closed by default, each with a short summary: Contracts (count), Tokens,
+   Connections (outgoing links and every page that points at this subject or one of its listed contracts), How it
+   works (the summary's first paragraph and the numbered steps), More facts (the other Key facts rows in the one table
+   style, each with its pencil and evidence mark), Ask the contract, The full record (counts and a link to Record).
+8. **Related** and **About this page**.
+
+Summary, How it works, The basics, Checked against the contracts, At a glance and Go deeper are not separate Overview
+sections any more. The Record tab's On chain facts use the same table in its own sideways-scrolling box, and a test
+or past line shows a small status mark instead of words beside the value.
+
+**Map** (\`#/map\`): the link-type filters are 44 pixel outlined controls; a type that is off is struck through.
 
 **Instruction changes (revision 35).** The current files are \`rebuild-7351e67f471b.txt\` and
 \`changes-d73d152f1764.txt\` (\`src/instructions.json\`). Every earlier file stays served and accepted. The rebuild file
@@ -706,7 +710,7 @@ counted changes job. A wallet is named only by the ENS name it set for itself (i
 Key facts shows the project's own team row \`Contributors\` under the label "Project contributors"; the field name in
 results and instruction files stays \`Contributors\`.
 
-## The explorer: Cards, List and Map (revision 38)
+## The explorer: Table and Map (revision 38, revised in 39)
 
 The site is a readable explorer for onchain apps: what each app does, who controls it, what it is built on. The
 current rebuild file (\`${INSTRUCTIONS.rebuild.file}\`, sha256 \`${INSTRUCTIONS.rebuild.sha256}\`) adds four keys to a page; a
@@ -731,9 +735,9 @@ page built before it has none of them and shows as before, every new section lef
 (\`1:0xabc…\` is \`eip155:1:0xabc…\`). A link whose type is unknown, whose end is neither in \`things\` nor the
 subject, or whose line the page does not have is dropped.
 
-**Home** switches between **Cards | List | Map**. Each card adds Controlled by and Built on (from \`answers\`, cut to
-one line) and Used by (how many other pages link to it; "Counting…" while other pages are still being read). A page
-without answers shows "Needs a rebuild".
+**Home**'s All apps is one table with a **Table | Map** switch. Its rows show In charge and Built on (from
+\`answers\`, cut to one line) and Used by (how many other pages link to it; "Counting…" while other pages are still
+being read). A page without answers shows "Needs a rebuild".
 
 **Map** (\`#/map\`; \`#/map?focus=<subject id>\` centres one subject; \`#/map?sample\` shows labelled sample data):
 three columns, "Who can change it" (can_change, owned_by, deployed_by), "Apps" (every subject with links) and "What
