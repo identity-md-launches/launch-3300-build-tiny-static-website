@@ -18,7 +18,7 @@ import { HOME_HEADING, HOME_SUBTITLE } from "./config";
 import { CardRowsContext } from "./HomeViews";
 import { graphPages } from "./model";
 import { buildsOn } from "./graph";
-import { categoryCounts, liveCategory, ProjectCard, ProjectRow, useHashLogos, ViewSwitch, useHomeView } from "./HomeViews";
+import { AppRow, BuiltOnCards, categoryCounts, liveCategory, recentOf, RecentCard, sharedThings, TableMapSwitch, useHashLogos, type SharedThing } from "./HomeViews";
 import type { Category } from "./page";
 import { CATEGORY_WORDS } from "./Overview";
 import { LEADS_MAX, planLeads } from "./bodies";
@@ -510,7 +510,6 @@ export function Home({ items, error, loading, retrying, cached, digests, logos, 
   const facts = useMemo(() => rowFacts(items ?? [], digests), [items, digests]);
   const needs = all.filter((s) => s.outdated).length;
   const savedRows = all.filter((s) => saved.includes(s.id)).length;
-  const [layout, setLayout] = useHomeView();
   const [cat, setCat] = useState<Category | null>(null);
   const filteredAll = all.filter((s) => matchesNameOrDomain(s, q) && (view === "all" || (view === "stale" ? !!s.outdated : saved.includes(s.id))));
   // The chips count the projects the search and the filter buttons leave; a chip then filters both views.
@@ -526,6 +525,10 @@ export function Home({ items, error, loading, retrying, cached, digests, logos, 
     return { counts: new Map(all.map((s) => [s.id, buildsOn(s.id, pages).length] as const)), counting: busy || (reading?.size ?? 0) > 0 };
   }, [all, busy, reading]);
   const shown = sortProjects(filtered, sort, facts);
+  const recent = useMemo(() => recentOf(all), [all]);
+  const shared = useMemo(() => sharedThings(all), [all]);
+  const [builtOn, setBuiltOn] = useState<SharedThing | null>(null);
+  const shownBuilt = builtOn ? shown.filter((s) => builtOn.pages.includes(s.id)) : shown;
   // Reads still under way can add a contract to the list or mark a page out of date.
   const pendingReads = !!busy;
   /** Rows drawn from the scan alone. */
@@ -652,7 +655,7 @@ export function Home({ items, error, loading, retrying, cached, digests, logos, 
       <div className="hero">
         <h1 id="home-title" tabIndex={-1}>{HOME_HEADING}</h1>
         <p className="lead">
-          {HOME_SUBTITLE} Checked by{" "}
+          {HOME_SUBTITLE} Checked against the contracts by{" "}
           <a className="imd-link" href="https://imd.fun" target="_blank" rel="noopener noreferrer">
             <img className="imd-logo" src={imdLogo} width={18} height={18} alt="" decoding="async" />
             IMD, a swarm of AI agents
@@ -705,9 +708,21 @@ export function Home({ items, error, loading, retrying, cached, digests, logos, 
 
       {bad && <p className="warn" role="status">“{bad}” is not a project id. Ids are a domain, such as imd.fun, or chain and contract, such as 1:0x….</p>}
 
-      <div className="home-list">
-        <h2 className="list-title">Projects</h2>
-        {items !== null && all.length > 0 && <p className="totals-line num" aria-live="polite">{countsReady ? <TotalsLine text={totalsText(all)} /> : someCounts ? <TotalsLine text={`About ${totalsText(all)}`} /> : `${plural(all.length, "project")}.`}</p>}
+      {items !== null && recent.length > 0 && (
+        <section className="home-sec" aria-labelledby="recent-title">
+          <h2 id="recent-title">Recently updated</h2>
+          <ul className="rcards">
+            {recent.map((s) => (
+              <RecentCard key={s.id} s={s} items={items} />
+            ))}
+          </ul>
+        </section>
+      )}
+      <BuiltOnCards things={shared} picked={builtOn?.id ?? null} pick={(t) => { setBuiltOn(t); setLimit(PAGE_ROWS); if (t) document.getElementById("apps-title")?.scrollIntoView({ block: "start" }); }} />
+
+      <div className="home-list home-sec">
+        <h2 className="list-title" id="apps-title">All apps</h2>
+        {items !== null && all.length > 0 && <p className="totals-line num quiet small" aria-live="polite">{countsReady ? <TotalsLine text={totalsText(all)} /> : someCounts ? <TotalsLine text={`About ${totalsText(all)}`} /> : `${plural(all.length, "project")}.`}</p>}
         {error && items !== null && (
           <p className="error">
             Unable to read the chain: {error}.{" "}
@@ -719,34 +734,43 @@ export function Home({ items, error, loading, retrying, cached, digests, logos, 
         ) : all.length ? (
           <>
             {cached && loading && <p className="small" role="status">Shown from this browser. Reading newer blocks…</p>}
-            {/* One set of controls above both list states: typing past the last match never unmounts the field. */}
-            {/* One row: the filter buttons on the left, "Sort by" on the right. */}
             <div className="list-bar">
-              <ViewSwitch view={layout} set={setLayout} />
+              <TableMapSwitch />
               <ListSort sort={sort} setSort={setSort} />
             </div>
             <FilterChips rows={filteredAll} all={all.length} needs={needs} saved={savedRows} view={view} set={(v) => { setView(v); setLimit(PAGE_ROWS); }} cat={liveCat} setCat={(c) => { setCat(c); setLimit(PAGE_ROWS); }} checking={pendingReads} />
-            {shown.length ? (
+            {builtOn && (
+              <p className="built-filter">
+                <span>Built on {builtOn.name}</span>
+                <button type="button" className="btn btn-small" onClick={() => setBuiltOn(null)}>
+                  Show all apps
+                </button>
+              </p>
+            )}
+            {shownBuilt.length ? (
               <>
-                <p className="small list-note" aria-live="polite">{onlyStale && pendingReads ? "Checking which pages need a rebuild…" : listNote(shown.length, all.length, q.trim(), onlyStale)}</p>
-                <CardRowsContext.Provider value={usedCounts}>
-                <ul className={layout === "cards" ? "pcards" : "prows"}>
-                  {shown.slice(0, limit).map((s) =>
-                    // A row still being read (or whose read failed) keeps its placeholder, with its retry.
-                    s.unread && !s.unreadable && (reading?.has(s.id) || failed?.get(s.id)) ? (
-                      <SubjectItem key={s.id} s={s} reading={!!reading?.has(s.id)} failed={failed?.get(s.id) ?? ""} retry={retry} figure={figureOf(s, sort, facts.get(s.id))} />
-                    ) : layout === "cards" ? (
-                      <ProjectCard key={s.id} s={s} items={items} />
-                    ) : (
-                      <ProjectRow key={s.id} s={s} />
-                    ),
-                  )}
-                </ul>
-                </CardRowsContext.Provider>
-                {shown.length > limit && (
+                <p className="small list-note" aria-live="polite">{onlyStale && pendingReads ? "Checking which pages need a rebuild…" : listNote(shownBuilt.length, all.length, q.trim(), onlyStale)}</p>
+                <div className="table-box">
+                  <table className="tbl apps-tbl">
+                    <thead>
+                      <tr>
+                        <th scope="col">App</th>
+                        <th scope="col">In charge</th>
+                        <th scope="col">Built on</th>
+                        <th scope="col">Used by</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {shownBuilt.slice(0, limit).map((s) => (
+                        <AppRow key={s.id} s={s} used={usedCounts.counting && !usedCounts.counts.get(s.id) ? null : (usedCounts.counts.get(s.id) ?? 0)} />
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                {shownBuilt.length > limit && (
                   <p className="show-more">
                     <button type="button" className="btn" onClick={() => setLimit((n) => n + PAGE_ROWS)}>
-                      Show more <span className="small">({(shown.length - limit).toLocaleString("en-US")} left)</span>
+                      Show more <span className="small">({(shownBuilt.length - limit).toLocaleString("en-US")} left)</span>
                     </button>
                   </p>
                 )}
@@ -761,12 +785,6 @@ export function Home({ items, error, loading, retrying, cached, digests, logos, 
           <p className="small" aria-live="polite">{q.trim() ? noMatchText(q) : "No projects yet. Add the first one with the box above."}</p>
         )}
       </div>
-
-      {/* The three kinds of line, below the directory: the first phone screen shows the projects. */}
-      <section className="example" aria-labelledby="example-title">
-        <h2 id="example-title" className="sr-only">The three kinds of line</h2>
-        <ExampleCards example={example} />
-      </section>
     </section>
   );
 }

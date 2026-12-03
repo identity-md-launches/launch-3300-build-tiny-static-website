@@ -1,3 +1,4 @@
+import { GoodToKnowSection, LatestActivity, PlainWords, ProductHeader, ShotRow, SideColumn, UnderTheHood } from "./ProductPage";
 import { questionAnchor, type Question } from "./questions";
 import { SaveStar } from "./saved";
 
@@ -565,8 +566,9 @@ export function basicsRank(label: string): number {
 }
 export const basicsOrder = <T extends { label: string }>(rows: T[]): T[] => rows.map((r, i) => ({ r, i, k: basicsRank(r.label) })).sort((a, b) => a.k - b.k || a.i - b.i).map((x) => x.r);
 
-function KeyFacts({ m, ui }: { m: RecordModel; ui: Ui }) {
-  const { rows } = useKeyFacts(m);
+function KeyFacts({ m, ui, exclude, bare = false }: { m: RecordModel; ui: Ui; exclude?: RegExp; bare?: boolean }) {
+  const { rows: allRows } = useKeyFacts(m);
+  const rows = exclude ? allRows.filter((r) => !exclude.test(r.label.trim())) : allRows;
   const s = useSuggest();
   const [openRow, setOpenRow] = useState<string | null>(null);
   const [all, setAll] = useState(false);
@@ -580,8 +582,8 @@ function KeyFacts({ m, ui }: { m: RecordModel; ui: Ui }) {
   const first = Math.max(1, ordered.filter((r) => basicsRank(r.label) < BASICS_REST).length);
   const shown = all || ordered.length <= first ? ordered : ordered.filter((r, i) => i < first || r.label === openRow || s.open === keyFactTarget(r.label, r.value || r.accounts.map((a) => a.name).join(", "), r.lines.map((l) => l.id), r.lines[0]?.id ? originOfLine(r.lines[0].id, m.scope) : null).key);
   return (
-    <section className="keyfacts basics ov-sec" aria-labelledby="keyfacts-title">
-      <h2 id="keyfacts-title">The basics</h2>
+    <section className={`keyfacts basics${bare ? " kf-bare" : " ov-sec"}`} aria-labelledby={bare ? undefined : "keyfacts-title"} aria-label={bare ? "More facts" : undefined}>
+      {!bare && <h2 id="keyfacts-title">The basics</h2>}
       {/* Phones lay each row out as a small grid (label, badge and pencil over the value); the roles keep the table. */}
       <table role="table">
         <tbody role="rowgroup">
@@ -1373,6 +1375,16 @@ const hostLabel = (href: string) => {
   }
 };
 
+/** Infobox rows Under the hood shows in its own tables: More facts leaves them out. */
+export const HOOD_ELSEWHERE = /^(?:main contract|contracts?|tokens?)$/i;
+/** The summary's first paragraph, as one text. */
+export function firstParagraph(page: { summary: { text: string; paragraph: number | null }[] }): string {
+  const s = page.summary;
+  if (!s.length) return "";
+  const p0 = s[0]!.paragraph;
+  return s.filter((x) => x.paragraph === p0).map((x) => x.text.trim()).join(" ");
+}
+
 export function OverviewTab({ m, ui, items, subjects, chainError = null, retrying = false, readingFiles = false, unreadable = 0, onRetry, jobs = { finished: false, loadFailed: false, settled: true } }: { m: RecordModel; ui: Ui; items: Activity[] | null; price: string; subjects: Findable[]; chainError?: string | null; retrying?: boolean; readingFiles?: boolean; unreadable?: number; onRetry?: () => void; jobs?: PageJobs }) {
   const { page, latest, error } = m;
   // D10: "No page yet" and "Create the page" only once the current scan shows no finished page job.
@@ -1389,7 +1401,7 @@ export function OverviewTab({ m, ui, items, subjects, chainError = null, retryin
   const graph = withOwn(graphPages(subjects.map((s) => ({ id: s.id, name: s.name ?? s.id, graph: s.graph, ...(s.oneLine ? { oneLine: s.oneLine } : {}) }))), me);
   return (
     <section className="tab ov-page" aria-labelledby="record-title">
-      <ProjectHeader m={m} name={name} latest={latest} />
+      <ProductHeader m={m} name={name} latest={latest} />
       <ReaderNote o={m.outdated} href={to("rebuild")} />
       <DisputedNote m={m} />
       {rejectedCard && (first?.kind === "instructions" || isInstructionsUnavailable(m.rejected!.rejected)) && (
@@ -1474,24 +1486,31 @@ export function OverviewTab({ m, ui, items, subjects, chainError = null, retryin
           {error && !latest && <p className="error">Unable to read the page: {error}</p>}
         </div>
       )}
-      {(page || m.summary.length > 0) && (
+      {page && (
+        <div className="pp-grid">
+          <SideColumn m={m} page={page} name={name} me={me} graph={graph} />
+          <div className="pp-main">
+            <ShotRow m={m} latest={latest} name={name} />
+            <PlainWords page={page} openLines={ui.openLines} />
+            <GoodToKnowSection m={m} page={page} openLines={ui.openLines} />
+            <LatestActivity page={page} />
+            <UnderTheHood
+              m={m}
+              page={page}
+              me={me}
+              graph={graph}
+              openLines={ui.openLines}
+              summaryFirst={firstParagraph(page)}
+              moreFacts={page.infobox.some((r) => !HOOD_ELSEWHERE.test(r.label.trim())) ? <KeyFacts m={m} ui={ui} exclude={HOOD_ELSEWHERE} bare /> : null}
+            />
+          </div>
+        </div>
+      )}
+      {!page && m.summary.length > 0 && (
         <div className="overview">
-          {page && <Gallery m={m} latest={latest} name={name} />}
-          {page && <AtAGlance page={page} openLines={ui.openLines} />}
-          {page && <Checklist page={page} openLines={ui.openLines} subject={m.subject.id} />}
           <div className="summary-col">
             <Summary m={m} ui={ui} />
-            {page && !m.summary.length && (
-              <p className="small">
-                This page has no summary yet. Read the lines in <a href={to("record")}>Record</a>; the next rebuild writes one.
-              </p>
-            )}
           </div>
-          {page && <HowItWorks m={m} openLines={ui.openLines} />}
-          {me && <Connections me={me} pages={graph} openLines={ui.openLines} />}
-          <KeyFacts m={m} ui={ui} />
-          {page && <AskTheContract m={m} />}
-          {page && <GoDeeper m={m} openLines={ui.openLines} />}
         </div>
       )}
       {page && <Related m={m} subjects={subjects} />}

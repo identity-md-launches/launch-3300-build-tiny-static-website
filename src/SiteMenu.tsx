@@ -64,6 +64,7 @@ export function SiteMenu({ docs, contributors }: { docs: boolean; contributors: 
         {open && (
           <nav className="site-menu-panel" id={`${id}-menu`} aria-label="Site">
             {links}
+            <a className="top-link" href="#/add/">Add an app</a>
           </nav>
         )}
       </div>

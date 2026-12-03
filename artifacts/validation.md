@@ -1,3 +1,34 @@
+# Validation: revision 39 (design pass)
+
+**Scope.** Header bar, Home, the project page's Overview, the new instruction file, the style layer. Export: `dist/`.
+Better Interface applied while building. All six domains were checked on Home, the imd.fun page and How it works at 1280
+and 390, using source review and Playwright screenshots and measurements. No interactive browser tool was provided.
+
+**Coverage.**
+- Accessibility (Checked): native buttons, links and details/summary; folds and plain-word rows are buttons; status
+  marks are focusable with an accessible name; the screenshot viewer is a native modal `dialog` with a Close button
+  that gets focus. Not performed: a screen reader, 200% zoom.
+- Layout (Checked): reading column 760, side column 320 from 1024; on a phone the side column comes under the header. No sideways scroll at 320, 390, 1280 or 1440.
+- Writing (Checked): the brief's labels word for word; the RPC error names the failure and offers "Try again".
+- Typography (Checked): Inter, 3 weights; the brief's sizes (more than the probe's six; this is the brief's own scale).
+- Colors (Checked): the probe measured every text pair at 4.5:1 or better; tone icons pair color with a shape and a label.
+- UI (Checked): one card, one chip, one table, 44px buttons, one filled button per screen (measured).
+
+**Findings and fixes.**
+1. MEDIUM `src/styles.css:1051`: phones set `--text-display` to 28px, so the page title was 28px at 390. The brief asks for 30px. Fixed with a rule at the end of the layer. Rechecked.
+2. MEDIUM `src/styles.css` (design layer): chips and table headers used weight 500, a fourth weight. The probe's type-faces check failed. Moved to 400 and 600. The probe now passes 16/16.
+3. LOW `src/ProductPage.tsx` ProductHeader: a chain with no name showed as the chip "chain 4663". Unknown chains are left out of the chips.
+4. MEDIUM `src/walletLazy.tsx`, `src/wallet.tsx`: Connect was filled, giving two filled buttons on a screen. It is outlined now.
+5. LOW `src/config.ts` SITE_TAGLINE still set the old document title. Changed to the new heading.
+
+**Verification.** See README "Checks run for revision 39". Screenshots were taken in `test/scratch/` (not submitted).
+
+**Completion.** Incomplete for browser rendering of Good to know and Latest activity: no live page has these keys
+yet. These parts were checked by unit tests and code review only. Older layout tests that pin the replaced Overview
+were not rewritten. Everything else is complete for the stated scope.
+
+---
+
 # Validation
 
 ## This build: revision 33, data for the next layout (2026-11-26)

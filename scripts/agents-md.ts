@@ -718,6 +718,13 @@ page built before it has none of them and shows as before, every new section lef
 - \`things[{id,kind,name,what}]\`: kind is app, contract, token, wallet or chain.
 - \`links[{from,type,to,line}]\`: type is one of ${LINK_TYPES.map((t) => `\`${t}\``).join(", ")}; every link rests on exactly one
   line. There is no used-by link: the site derives Used by.
+- \`good_to_know[{text,tone,lines[]}]\` (revision 39): three to five short sentences a friend would want to hear before
+  using the app. \`tone\` is \`good\` (protects the user), \`care\` (could surprise them) or \`open\` (nobody has checked;
+  empty lines). The project page shows one row per entry; a page without it builds the rows from its checklist.
+- \`activity[{contract,event,text,line}]\` and \`start_block\` (revision 39): up to five events that show a person using
+  the app, from the verified ABI: \`contract\` is an \`eip155:<chain>:<address>\` id in things, \`event\` the full event
+  signature with field names, \`text\` a sentence with \`{field}\` holes. The page reads the newest ten live with
+  \`eth_getLogs\` on a public RPC, scanning back in chunks to \`start_block\` or for at most 20 requests.
 
 **Canonical ids.** Something onchain is \`eip155:<chain id>:<address in lower case>\`; an app is its registrable domain
 (\`uniswap.org\`); a chain is \`eip155:<chain id>\`. The site's own subject ids map onto the same scheme

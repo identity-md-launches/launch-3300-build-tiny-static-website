@@ -1,3 +1,4 @@
+import { parseActivity, parseGoodToKnow, parseStartBlock, type ActivityEvent, type GoodToKnow } from "./product";
 import { parseAnswers, parseChecklist, parseLinks as parseGraphLinks, parseThings, type Answers, type CheckRow, type Link as GraphLink, type Thing } from "./graph";
 import { isAddressFor } from "./addr";
 import { statusWord as liveStatus } from "./liveness";
@@ -287,6 +288,10 @@ export interface Page {
   checklist?: CheckRow[];
   things?: Thing[];
   links?: GraphLink[];
+  /* Parts added with the product-page instructions (rebuild-a6b7859dafbf.txt and since), each only when valid (src/product.ts). */
+  goodToKnow?: GoodToKnow[];
+  activity?: ActivityEvent[];
+  startBlock?: number;
 }
 
 export const CATEGORIES = ["protocol", "app", "network", "token", "ai", "tool", "other"] as const;
@@ -1017,7 +1022,13 @@ function newParts(j: Record<string, unknown>, subject: Record<string, unknown>, 
   const checklist = parseChecklist(j.checklist, lineIds);
   const things = parseThings(j.things);
   const links = parseGraphLinks(j.links, things, subjectId, lineIds);
+  const goodToKnow = parseGoodToKnow(j.good_to_know, lineIds);
+  const activity = parseActivity(j.activity, new Set(things.map((t) => t.id)), lineIds);
+  const startBlock = parseStartBlock(j.start_block);
   return {
+    ...(goodToKnow.length ? { goodToKnow } : {}),
+    ...(activity.length ? { activity } : {}),
+    ...(startBlock !== null && activity.length ? { startBlock } : {}),
     ...(answers ? { answers } : {}),
     ...(checklist ? { checklist } : {}),
     ...(things.length ? { things } : {}),

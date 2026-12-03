@@ -106,7 +106,7 @@ export function Connect() {
   };
   return (
     <>
-      <button type="button" className="btn btn-primary" onClick={() => void press()} disabled={busy} aria-haspopup="dialog">
+      <button type="button" className="btn" onClick={() => void press()} disabled={busy} aria-haspopup="dialog">
         {busy ? "Opening…" : "Connect"}
       </button>
       {failed && (

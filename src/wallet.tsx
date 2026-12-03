@@ -118,7 +118,7 @@ export function ConnectSheet({ autoOpen = false }: { autoOpen?: boolean }) {
   }
   return (
     <>
-      <button ref={trigger} className="btn btn-primary" onClick={() => setOpen(true)} aria-haspopup="dialog">
+      <button ref={trigger} className="btn" onClick={() => setOpen(true)} aria-haspopup="dialog">
         Connect
       </button>
       {open && (

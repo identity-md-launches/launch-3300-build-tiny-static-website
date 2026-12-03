@@ -1137,8 +1137,9 @@ export default function App() {
         <div className="top-row">
           <a className="brand" href="#/">Swarmpedia <span className="brand-beta">beta</span></a>
           <HeaderSearch entries={searchEntries} home={!subject && !route.docs && !route.wallet && !route.contributors && !route.map} />
-          <Connect />
           <SiteMenu docs={!!route.docs} contributors={!!route.contributors} />
+          <a className="btn top-add" href="#/add/">Add an app</a>
+          <Connect />
         </div>
       </header>
       <main id="root-main" tabIndex={-1}>

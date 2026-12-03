@@ -77,11 +77,11 @@ type ShotState = ShotRead | "failed" | "reading" | undefined;
  * scrolls into view, so each thumbnail shows its image (a quiet placeholder while its file is read). A 1 by 1 placeholder or a
  * file that fails a check is left out, and the next slot is read in its place.
  */
-export function Gallery({ m, latest, name }: { m: RecordModel; latest: Activity | undefined; name: string }) {
+export function Gallery({ m, latest, name, start }: { m: RecordModel; latest: Activity | undefined; name: string; start?: number }) {
   const listed = listedShots(m.page, latest);
   const key = latest ? `${latest.req.requestId}:${listed.map((s) => s.slot).join(",")}` : "";
   const [reads, setReads] = useState<{ key: string; by: Map<number, ShotState> }>({ key: "", by: new Map() });
-  const [sel, setSel] = useState<number | null>(null);
+  const [sel, setSel] = useState<number | null>(start ?? null);
   const frame = useRef<HTMLDivElement>(null);
   /** The slots asked for under the current key: each file is read at most once. */
   const asked = useRef<{ key: string; slots: Set<number> }>({ key: "", slots: new Set() });
@@ -92,7 +92,10 @@ export function Gallery({ m, latest, name }: { m: RecordModel; latest: Activity 
       live.current = false;
     };
   }, []);
-  useEffect(() => setSel(null), [key]);
+  const firstKey = useRef(key);
+  useEffect(() => {
+    if (firstKey.current !== key) setSel(null);
+  }, [key]);
   const by = reads.key === key ? reads.by : new Map<number, ShotState>();
   const shown = listed.filter((s) => {
     const r = by.get(s.slot);

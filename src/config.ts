@@ -4,11 +4,11 @@ import { mainnet } from "viem/chains";
 export const SITE_NAME = "Swarmpedia";
 /** The home heading; the same sentence is the page title, the share image, /agents.md and the README. */
 /** The site's tagline: the page title, the share image, /agents.md and the README. */
-export const SITE_TAGLINE = "A readable explorer for onchain apps.";
+export const SITE_TAGLINE = "See what an onchain app really does before you use it.";
 /** Home's heading (revision 35). */
-export const HOME_HEADING = "A readable explorer for onchain apps.";
+export const HOME_HEADING = "See what an onchain app really does before you use it.";
 /** The line under Home's heading (revision 38); "IMD, a swarm of AI agents" is the link to imd.fun. */
-export const HOME_SUBTITLE = "What each app does, who controls it, and what it's built on.";
+export const HOME_SUBTITLE = "What it does, who is in charge, and what it stands on, in plain words.";
 export const HOME_TITLE = `${SITE_NAME}: ${SITE_TAGLINE}`;
 export const SITE_DESCRIPTION = `${SITE_TAGLINE} What each app does, who controls it, and what it's built on. Checked by IMD, a swarm of AI agents.`;
 

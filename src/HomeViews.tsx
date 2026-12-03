@@ -16,7 +16,8 @@ import { CATEGORY_WORDS, CategoryChip } from "./Overview";
 import { CATEGORIES, type Category } from "./page";
 import { subjectHref } from "./route";
 import { SaveStar } from "./saved";
-import type { Activity } from "./useActivity";
+import { isPageJob, type Activity } from "./useActivity";
+import { ACTIONS } from "./config";
 
 export type HomeView = "cards" | "list";
 const VIEW_KEY = "swarmpedia.homeView";
@@ -217,5 +218,138 @@ export function ProjectRow({ s }: { s: SubjectSummary }) {
         <span className="small prow-built">{s.built ? `Last built ${localDate(s.built)}` : s.waiting ? "Reading…" : ""}</span>
       </div>
     </li>
+  );
+}
+
+/* ---------- Revision 39: Home as a product directory ---------- */
+
+/** How many finished page versions (first page, rebuilds, Deep) a subject has. */
+export function versionsOf(id: string, items: Activity[] | null): number {
+  return (items ?? []).filter((a) => a.req.subject === id && a.state === "completed" && (isPageJob(a.req) || (a.req.action === ACTIONS.research && a.req.kind === "rebuild"))).length;
+}
+
+/** Recently updated: pages with a page, the most recently added or rebuilt first, at most six. Pure, for tests. */
+export const recentOf = (rows: SubjectSummary[], n = 6): SubjectSummary[] => rows.filter((s) => s.hasPage).sort((a, b) => (b.built ?? b.changed ?? 0) - (a.built ?? a.changed ?? 0) || a.id.localeCompare(b.id)).slice(0, n);
+
+/** One image card: screenshot (or the logo on a tinted tile), logo, name, category, one_line, In charge and the first good_to_know. */
+export function RecentCard({ s, items }: { s: SubjectSummary; items: Activity[] | null }) {
+  const shot = useCardShot(s, items);
+  const href = subjectHref(s.id);
+  const isNew = versionsOf(s.id, items) === 1;
+  const charge = s.glance?.controlled;
+  return (
+    <li className="rcard">
+      <a className="rcard-media" href={href} tabIndex={-1} aria-hidden="true">
+        {shot ? (
+          <img src={shot} alt="" width={1280} height={800} decoding="async" loading="lazy" />
+        ) : (
+          <span className="rcard-tile">
+            <SubjectLogo name={s.name} logo={s.logo} size={44} />
+          </span>
+        )}
+      </a>
+      <div className="rcard-body">
+        <div className="rcard-head">
+          <SubjectLogo name={s.name} logo={s.logo} size={20} />
+          <a className="rcard-name" href={href}>
+            {s.name}
+          </a>
+          <CategoryChip category={s.category} />
+          {isNew && <span className="chip chip-new">New</span>}
+        </div>
+        <p className="rcard-line">{lineOf(s)}</p>
+        {charge ? (
+          <p className="rcard-charge">
+            <span className="quiet">In charge:</span> {charge}
+          </p>
+        ) : (
+          <p className="rcard-charge quiet">Needs a rebuild</p>
+        )}
+        {s.glance?.good && <p className="rcard-good">{s.glance.good}</p>}
+      </div>
+    </li>
+  );
+}
+
+export interface SharedThing {
+  id: string;
+  name: string;
+  kind: string;
+  pages: string[];
+}
+/** Things at least two pages point at with built_on or paid_in, most used first. Pure, for tests. */
+export function sharedThings(pages: { id: string; graph?: { things: { id: string; name: string; kind: string }[]; links: { from: string; type: string; to: string }[] } }[]): SharedThing[] {
+  const by = new Map<string, SharedThing>();
+  for (const p of pages) {
+    for (const l of p.graph?.links ?? []) {
+      if (l.type !== "built_on" && l.type !== "paid_in") continue;
+      const t = p.graph!.things.find((x) => x.id === l.to);
+      const cur = by.get(l.to) ?? { id: l.to, name: t?.name ?? l.to, kind: t?.kind ?? "", pages: [] };
+      if (!cur.pages.includes(p.id)) cur.pages.push(p.id);
+      by.set(l.to, cur);
+    }
+  }
+  return [...by.values()].filter((x) => x.pages.length >= 2).sort((a, b) => b.pages.length - a.pages.length || a.name.localeCompare(b.name));
+}
+
+const KIND_CHIP: Record<string, string> = { app: "App", contract: "Contract", token: "Token", wallet: "Wallet", chain: "Chain" };
+
+export function BuiltOnCards({ things, picked, pick }: { things: SharedThing[]; picked: string | null; pick: (t: SharedThing | null) => void }) {
+  if (!things.length) return null;
+  return (
+    <section className="home-sec" aria-labelledby="built-title">
+      <h2 id="built-title">What apps here are built on</h2>
+      <ul className="bcards">
+        {things.map((t) => (
+          <li key={t.id}>
+            <button type="button" className="bcard" aria-pressed={picked === t.id} onClick={() => pick(picked === t.id ? null : t)}>
+              <span className="bcard-name">{t.name}</span>
+              {KIND_CHIP[t.kind] && <span className="chip">{KIND_CHIP[t.kind]}</span>}
+              <span className="quiet small">{t.pages.length} apps here</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** Table | Map: Map opens #/map. */
+export function TableMapSwitch() {
+  return (
+    <div className="view-switch" role="group" aria-label="Show as">
+      <button type="button" aria-pressed={true}>
+        Table
+      </button>
+      <a className="view-map" href="#/map">
+        Map
+      </a>
+    </div>
+  );
+}
+
+/** One row of All apps: App (logo, name, one_line), In charge, Built on, Used by. */
+export function AppRow({ s, used }: { s: SubjectSummary; used: number | null }) {
+  const href = subjectHref(s.id);
+  const charge = s.glance?.controlled;
+  const built = s.glance?.builtOn;
+  return (
+    <tr>
+      <td className="app-cell">
+        <SubjectLogo name={s.name} logo={s.logo} size={40} />
+        <span className="app-text">
+          <span className="app-name-row">
+            <a className="app-name" href={href}>
+              {s.name}
+            </a>
+            <SaveStar id={s.id} name={s.name} />
+          </span>
+          <span className="app-line">{lineOf(s)}</span>
+        </span>
+      </td>
+      <td className={charge ? "" : "quiet"}>{charge ?? (s.hasPage ? "Needs a rebuild" : "")}</td>
+      <td className={built ? "" : "quiet"}>{built ?? ""}</td>
+      <td className="num">{s.hasPage ? (used === null ? "…" : used.toLocaleString("en-US")) : ""}</td>
+    </tr>
   );
 }

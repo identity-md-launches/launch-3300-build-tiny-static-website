@@ -40,6 +40,65 @@ the export works under an IPFS gateway subpath or an ENS name. Routing is by has
 - Old links open imd.fun: `#record`, `#actions`, `#add-sources`, `#activity`, `#line-…` and `#source-N` go to the
   same place under `#/s/imd.fun/…`.
 
+## Revision 39: a product page first, evidence one click away (current)
+
+The top of every page reads like a product page; addresses and evidence sit under **Under the hood**. No flow changed:
+the wallet flow, the tray, every body, the request tag, the subject rules, the routes and the instruction-file scheme
+are as before. Install, preview and rebuild exactly as above (`npm ci`, `npm run dev` or `npm run build` then
+`npm run preview`). Design tokens and components: see `DESIGN.md`.
+
+**Instructions.** New rebuild file `rebuild-a6b7859dafbf.txt` (`src/instructions.json`); every earlier sentence is
+kept byte for byte and every earlier file stays served and accepted. It adds the brief's good_to_know and activity
+rules before the JSON keys line, and `good_to_know[{text,tone,lines[]}], activity[{contract,event,text,line}],
+start_block` to that line. Parsing (`src/product.ts`): good_to_know keeps up to five entries with tone good, care or
+open (an open entry keeps no lines); activity keeps up to five entries whose contract is an `eip155:` id in things,
+whose event signature parses (viem `parseAbiItem`) and whose `{holes}` are all its field names; start_block is a whole
+block number. A page built before these keys parses to the same object as before.
+
+**Project page.** Header (64px logo, name, 19px one_line, category and chain chips); side column (Open the app, the one
+filled button; Save; In charge, Built on, Its tokens, Used by, Checked "N lines, M of them proofs"; See it on the map;
+Add or fix something); screenshots (up to three 16:10 thumbnails, the large viewer opens in a dialog); In plain words
+(answers, a row opens its lines); Good to know (one row per entry, "See why" opens its lines, an open row has "Ask the
+swarm to check", which opens Suggest changes with the sentence filled in; without good_to_know the rows are built from
+the checklist, `goodFromChecklist`); Latest activity (only with activity: `eth_getLogs` on the chain's public RPC
+from `src/ask.ts`, newest block backwards in chunks of 5,000 blocks, halved when a node refuses the range, until ten
+are found, start_block is reached or 20 requests are made; ENS names by reverse lookup on mainnet, block times, a link
+to the transaction; an RPC error says so with "Try again"); Under the hood (Contracts, Tokens, Connections, How it
+works, More facts, Ask the contract, The full record, each closed); Related and About this page. Summary, How it
+works, The basics, Checked against the contracts, At a glance and Go deeper are no longer separate Overview sections.
+
+**Home.** Heading "See what an onchain app really does before you use it." and the IMD line; Recently updated (six
+cards, newest page first, "New" on a first version, "Needs a rebuild" when a page has no answers); What apps here are
+built on (things at least two pages point at with built_on or paid_in; a click filters All apps); All apps as one
+table with the sort, category chips, Saved and Needs a rebuild; Table | Map. The three example cards are on How it works.
+
+**Header.** Site name, search "Search an app, contract, token or address", How it works, Contributors, "Add an app"
+(outlined, opens `#/add/`), Connect (now outlined). Below 768px Add an app sits in the menu.
+
+### Checks run for revision 39 (results as observed)
+
+| Command | Result |
+| --- | --- |
+| `npm run typecheck` | passed |
+| `npm run build` | passed; `dist/index.html` with relative `./assets/` URLs, Inter woff2 files in `dist/assets/` |
+| `npx vitest run tests/revision39.test.ts tests/rebuild.test.ts tests/revision24.test.ts tests/instructions.test.ts` | 4 files, 49 tests passed (new `tests/revision39.test.ts`: instruction text kept and extended, wording, good_to_know, checklist fallback, activity parsing, hole filling, the 20-request and start_block stops, Recently updated order, shared things, More facts filter) |
+| full `npx vitest run` (before the last instruction-test fixes) | 31 failed. 13 had failed before this job (see Revision 38). The rest pin the replaced Overview order and sections (revision 13, 15, 32, 35, 36 tests: Summary, The basics, Go deeper, the header app button), the old Home heading and example-card placement, and the 768px header row. The brief replaces that layout. Those tests were not rewritten in this run. Three instruction pins were updated and pass. `revision11 B5` timed out at 300 s on this machine. |
+| design probe `taste.mjs` (Playwright outside the repo) | 16/16 passed at 320, 390 and 1440 (first run 15/16: type-faces found weight 500; chips and table headers moved to 400/600) |
+| Playwright on the export, Home, `#/s/imd.fun`, `#/docs` at 1280 and 390 | no sideways scroll; one filled button per screen (Look it up / Open the app / Look up a project); every `.btn` at least 44px; no page errors. imd.fun (built before these keys) shows header, side column and Under the hood only, its In plain words and Good to know left out because it has no answers or checklist. Under the hood opens on click. |
+
+**Where the site still departs from section B.**
+- Type sizes: the brief's own sizes (30, 22, 19, 18, 17, 16, 14, 13, 12) are more than the probe's six. They are kept as asked.
+- The tray, the pay dialog and the Record, Sources, Activity and Contribute tabs keep their earlier components. They
+  take the new tokens (colors, Inter, 44px buttons, chips), but their own tables and badges were not rebuilt into
+  `.tbl` and `StatusMark`. The Key facts table under More facts keeps its earlier row layout and status icon.
+- The Record tab's evidence panel and the map keep their own layouts.
+- `public/og.png` still shows the previous headline. `scripts/og.html` was not re-rendered in this run.
+
+**Not checked.** No live page has good_to_know or activity yet: no job has run with the new file. Rendering of Good to
+know rows and Latest activity was checked by code review and unit tests (parsing and the scanner with a stub RPC),
+not in a browser. Not done: a screen reader, a real phone, browser zoom, and the free request check on the new file.
+It cannot be fetched until this export is pinned.
+
 ## Current layout (revision 36)
 
 **Home** (`#/`). The heading "Find new projects: what they promise, what they do, and what people say." with the line
@@ -967,8 +1026,8 @@ bytes (`INSTRUCTIONS_GATEWAY` in `src/config.ts`, `fetchUrlOf` and `rawCid` in `
 `https://ipfs.filebase.io/ipfs/<raw CIDv1 of the file's sha256>?filename=<name>-<hash12>.txt`
 
 <!-- instructions:start -->
-- rebuild: `https://ipfs.filebase.io/ipfs/bafkreigufwufm4jcdyq3cat4hiazp7cyclf22z3c6np2ictjz6wrzsi54m?filename=rebuild-d42da8567122.txt`,
-  sha256 `d42da85671221e21b1027c3a0197fc5812cbad6762f35fa40a69cfad1cc91de3`
+- rebuild: `https://ipfs.filebase.io/ipfs/bafkreifgw6cz3l57jkeouc6pv66lbxngyepgdsjwjrt4wgkrqpwt4rkvpy?filename=rebuild-a6b7859dafbf.txt`,
+  sha256 `a6b7859dafbf4a88ea0bcfafbcb0dda6c11e61c9364c67cb195183ed3e45557e`
 - changes: `https://ipfs.filebase.io/ipfs/bafkreigxhuks6f3ea3i7h7sc7gzb5rz5r4kibq6xvnlquztptdnveo5aau?filename=changes-d73d152f1764.txt`,
   sha256 `d73d152f176406d1f3fe42f9b21ec73d8f1480c3d7ab570a666f98db523ba005`
 <!-- instructions:end -->

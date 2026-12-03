@@ -7,7 +7,7 @@
 import { useState } from "react";
 import { initialOf } from "./lookup";
 
-export type LogoSize = 20 | 40 | 44;
+export type LogoSize = 20 | 40 | 44 | 64;
 
 export function SubjectLogo({ name, logo, size }: { name: string; logo: string | null | undefined; size: LogoSize }) {
   // The data: URL that failed to decode, if any: it falls back to the same letter tile as no logo at all.

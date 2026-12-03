@@ -13,6 +13,8 @@ import type { SubjectSummary } from "./model";
 
 export const SEARCH_PLACEHOLDER = "Search projects, or enter a website or contract address";
 /** Home's placeholder below 480 pixels, where the full one does not fit the box. */
+/** The header bar's search field (revision 39). */
+export const HEADER_PLACEHOLDER = "Search an app, contract, token or address";
 export const SEARCH_PLACEHOLDER_SHORT = "Search, or enter a website";
 /** Below 480 pixels, the width at which Home's search box takes the short placeholder. */
 export const NARROW_QUERY = "(max-width: 29.99rem)";
@@ -139,7 +141,7 @@ export function HeaderSearch({ entries, home }: { entries: SearchEntry[]; home: 
     input.current?.blur();
   };
 
-  if (home && bigBoxShown) return null;
+  void bigBoxShown;
   return (
     <div className={`hsearch${expanded ? " hsearch-open" : ""}`} ref={wrap} role="search">
       <button
@@ -164,7 +166,7 @@ export function HeaderSearch({ entries, home }: { entries: SearchEntry[]; home: 
         </svg>
       </button>
       <div className="hsearch-field">
-        <label htmlFor={`${id}-q`} className="sr-only">{SEARCH_PLACEHOLDER}</label>
+        <label htmlFor={`${id}-q`} className="sr-only">{HEADER_PLACEHOLDER}</label>
         <input
           id={`${id}-q`}
           ref={input}
@@ -178,7 +180,7 @@ export function HeaderSearch({ entries, home }: { entries: SearchEntry[]; home: 
           autoCapitalize="none"
           spellCheck={false}
           enterKeyHint="go"
-          placeholder="Search projects"
+          placeholder={HEADER_PLACEHOLDER}
           value={q}
           onChange={(e) => {
             setQ(e.target.value);

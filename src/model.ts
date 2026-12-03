@@ -691,6 +691,8 @@ export interface CardShot {
 export interface Glance {
   controlled?: string;
   builtOn?: string;
+  /** The first good_to_know sentence (revision 39), for Home's card strip. */
+  good?: string;
 }
 /** What the map and Used by need of a page: its things, links and contracts as graph ids. */
 export interface DigestGraph {
@@ -711,7 +713,8 @@ export function cardOf(page: Page | null | undefined, latest: Pick<Activity, "re
   const names = latest ? resultNamesOf(latest.req.kind) : [];
   const first = page.screenshots?.find((s) => names.includes(`shot-${s.slot}`));
   const a = page.answers;
-  const glance: Glance | undefined = a ? { ...(a.who_controls_it ? { controlled: a.who_controls_it.text } : {}), ...(a.built_on ? { builtOn: a.built_on.text } : {}) } : undefined;
+  const good = page.goodToKnow?.[0]?.text;
+  const glance: Glance | undefined = a || good ? { ...(a?.who_controls_it ? { controlled: a.who_controls_it.text } : {}), ...(a?.built_on ? { builtOn: a.built_on.text } : {}), ...(good ? { good } : {}) } : undefined;
   const graph = graphOf(page);
   return {
     ...(page.category ? { category: page.category } : {}),
