@@ -1434,6 +1434,13 @@ export function OverviewTab({ m, ui, items, subjects, chainError = null, retryin
   return (
     <section className="tab ov-page" aria-labelledby="record-title">
       <ProductHeader m={m} name={name} latest={latest} />
+      {page?.app && (
+        // On a phone the main action follows the name and one line at full width; from 64rem it sits in the side box.
+        <a className="btn btn-primary btn-wide pp-open-phone" href={page.app.url} target="_blank" rel="noopener noreferrer">
+          Open the app
+          <span className="sr-only"> ({page.app.label}, opens in a new tab)</span>
+        </a>
+      )}
       <ReaderNote o={m.outdated} href={to("rebuild")} />
       <DisputedNote m={m} />
       {rejectedCard && (first?.kind === "instructions" || isInstructionsUnavailable(m.rejected!.rejected)) && (
@@ -1519,12 +1526,18 @@ export function OverviewTab({ m, ui, items, subjects, chainError = null, retryin
         </div>
       )}
       {page && (
+        // Source order is the phone order (revision 44): In plain words, Good to know, the facts box, then the
+        // screenshots and everything else. From 64rem the screenshots lead the main column and the box sits beside it.
         <div className="pp-grid">
-          <SideColumn m={m} page={page} name={name} me={me} graph={graph} />
-          <div className="pp-main">
-            <ShotRow m={m} latest={latest} name={name} />
+          <div className="pp-main pp-top">
             <PlainWords page={page} openLines={ui.openLines} />
             <GoodToKnowSection m={m} page={page} openLines={ui.openLines} />
+          </div>
+          <SideColumn m={m} page={page} name={name} me={me} graph={graph} />
+          <div className="pp-main pp-shots-wrap">
+            <ShotRow m={m} latest={latest} name={name} />
+          </div>
+          <div className="pp-main pp-rest">
             <LatestActivity page={page} />
             <UnderTheHood
               m={m}

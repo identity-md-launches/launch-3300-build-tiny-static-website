@@ -698,6 +698,8 @@ export interface CardShot {
 /** Home's three card rows from page.answers: who controls it and what it is built on, as written ("Not checked yet." kept). */
 export interface Glance {
   controlled?: string;
+  /** who_controls_it.short alone: a card shows "In charge" only with it, never a sentence cut short (revision 44). */
+  controlledShort?: string;
   builtOn?: string;
   /** The first good_to_know sentence (revision 39), for Home's card strip. */
   good?: string;
@@ -726,7 +728,7 @@ export function cardOf(page: Page | null | undefined, latest: Pick<Activity, "re
   const first = usable[0];
   const a = page.answers;
   const good = page.goodToKnow?.[0]?.text;
-  const glance: Glance | undefined = a || good ? { ...(a?.who_controls_it ? { controlled: a.who_controls_it.short || a.who_controls_it.text } : {}), ...(a?.built_on ? { builtOn: a.built_on.short || a.built_on.text } : {}), ...(good ? { good } : {}) } : undefined;
+  const glance: Glance | undefined = a || good ? { ...(a?.who_controls_it ? { controlled: a.who_controls_it.short || a.who_controls_it.text } : {}), ...(a?.who_controls_it?.short?.trim() ? { controlledShort: a.who_controls_it.short.trim() } : {}), ...(a?.built_on ? { builtOn: a.built_on.short || a.built_on.text } : {}), ...(good ? { good } : {}) } : undefined;
   const graph = graphOf(page);
   const tokens = tokenNamesOf(page);
   return {

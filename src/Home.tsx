@@ -1,4 +1,4 @@
-import { BuildMode, type Mode } from "./BuildMode";
+import { BuildMode, DEFAULT_MODE, type Mode } from "./BuildMode";
 /**
  * Home: the headline, one bar that both searches and adds, the three kinds shown as one fact, and the subjects found
  * on chain. Submitting the bar opens a subject that exists, or offers "Add this project", which opens the
@@ -14,7 +14,7 @@ import { NARROW_QUERY, noMatchText, SEARCH_PLACEHOLDER, SEARCH_PLACEHOLDER_SHORT
 import { SubjectLogo } from "./Logo";
 import { KindIcon, ToneMark } from "./KindIcon";
 import imdLogo from "./assets/imd-logo.png";
-import { HOME_HEADING, HOME_SUBTITLE } from "./config";
+import { HOME_BY, HOME_HEADING, HOME_SUBTITLE } from "./config";
 import { CardRowsContext } from "./HomeViews";
 import { graphPages } from "./model";
 import { buildsOn } from "./graph";
@@ -238,9 +238,8 @@ function AddOffer({ q, shown, price, onAdd }: { q: Extract<Lookup, { kind: "doma
   const [other, setOther] = useState(q.kind === "address" && q.chainId !== null ? String(q.chainId) : "");
   const [msg, setMsg] = useState("");
   const [leadsRaw, setLeadsRaw] = useState("");
-  const [mode, setMode] = useState<Mode>("standard");
+  const [mode, setMode] = useState<Mode>(DEFAULT_MODE);
   const leads = planLeads(leadsRaw);
-  const cost = /IMD$/.test(price) ? price : "what the swarm charges";
   const add = () => {
     if (q.kind === "domain") return setMsg(onAdd({ domain: q.domain, address: "", chain: "", leads: leads.links, deep: mode === "deep" }) ?? "");
     const id = chain === OTHER_CHAIN ? other.trim() : chain;
@@ -255,13 +254,7 @@ function AddOffer({ q, shown, price, onAdd }: { q: Extract<Lookup, { kind: "doma
     <div className="offer" role="status" aria-live="polite">
       <p>
         No page yet for <strong className="break">{shown}</strong>.{" "}
-        {mode === "deep" ? (
-          <>Deep research starts a goal. Review its current price before you pay.</>
-        ) : (
-          <>
-            Adding one starts one research job and costs <span className="mono nowrap">{cost}</span>; the price is read again before you pay.
-          </>
-        )}
+        Pick how the swarm builds it below; each price is read again before you pay.
       </p>
       {q.kind === "address" && (
         <div className="offer-chain">
@@ -281,7 +274,7 @@ function AddOffer({ q, shown, price, onAdd }: { q: Extract<Lookup, { kind: "doma
           <p className="small">Its page will be filed under {chain === OTHER_CHAIN ? (other.trim() ? `chain ${other.trim()}` : "the chain you write") : chainName(chain)}.</p>
         </div>
       )}
-      <BuildMode id="offer-mode" mode={mode} set={setMode} />
+      <BuildMode id="offer-mode" mode={mode} set={setMode} quick={price} />
       <div className="field leads-field">
         <label htmlFor="offer-leads">Research to start from <span className="small">(optional)</span></label>
         <textarea id="offer-leads" rows={2} spellCheck={false} autoCapitalize="none" autoComplete="off" placeholder="https://example.com/research" value={leadsRaw} onChange={(e) => setLeadsRaw(e.target.value)} aria-describedby="offer-leads-hint" />
@@ -402,7 +395,7 @@ export function totalsText(rows: { counts: { all: number; checks: number } | nul
   const lines = rows.reduce((n, r) => n + (r.counts?.all ?? 0), 0);
   const proofs = rows.reduce((n, r) => n + (r.counts?.checks ?? 0), 0);
   const f = (n: number) => n.toLocaleString("en-US");
-  return `${f(rows.length)} ${rows.length === 1 ? "project" : "projects"}, ${f(lines)} ${lines === 1 ? "line" : "lines"}, ${f(proofs)} of them ${proofs === 1 ? "a proof" : "proofs"} anyone can re-run.`;
+  return `${f(rows.length)} ${rows.length === 1 ? "app" : "apps"}, ${f(lines)} ${lines === 1 ? "line" : "lines"}, ${f(proofs)} of them ${proofs === 1 ? "a proof" : "proofs"} anyone can re-run.`;
 }
 
 /**
@@ -660,7 +653,7 @@ export function Home({ items, error, loading, retrying, cached, digests, logos, 
       <div className="hero">
         <h1 id="home-title" tabIndex={-1}>{HOME_HEADING}</h1>
         <p className="lead">
-          {HOME_SUBTITLE} Checked against the contracts by{" "}
+          {HOME_SUBTITLE} {HOME_BY}{" "}
           <a className="imd-link" href="https://imd.fun" target="_blank" rel="noopener noreferrer">
             <img className="imd-logo" src={imdLogo} width={18} height={18} alt="" decoding="async" />
             IMD, a swarm of AI agents
@@ -728,7 +721,7 @@ export function Home({ items, error, loading, retrying, cached, digests, logos, 
 
       <div className="home-list home-sec">
         <h2 className="list-title" id="apps-title">Apps</h2>
-        {items !== null && all.length > 0 && <p className="totals-line num quiet small" aria-live="polite">{countsReady ? <TotalsLine text={totalsText(all)} /> : someCounts ? <TotalsLine text={`About ${totalsText(all)}`} /> : `${plural(all.length, "project")}.`}</p>}
+        {items !== null && all.length > 0 && <p className="totals-line num quiet small" aria-live="polite">{countsReady ? <TotalsLine text={totalsText(all)} /> : someCounts ? <TotalsLine text={`About ${totalsText(all)}`} /> : `${plural(all.length, "app")}.`}</p>}
         {error && items !== null && (
           <p className="error">
             Unable to read the chain: {error}.{" "}

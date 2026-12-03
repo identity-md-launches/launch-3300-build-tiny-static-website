@@ -11,6 +11,7 @@ import { kvSet } from "./store";
 import type { LogoEntry } from "./digest";
 import { localDate } from "./dates";
 import { SubjectLogo } from "./Logo";
+import { initialOf } from "./lookup";
 import { statusText, unreadableText, type SubjectSummary } from "./model";
 import { CATEGORY_WORDS, CategoryChip } from "./Overview";
 import { CATEGORIES, type Category } from "./page";
@@ -18,7 +19,6 @@ import { subjectHref } from "./route";
 import { SaveStar } from "./saved";
 import { isPageJob, type Activity } from "./useActivity";
 import { ACTIONS } from "./config";
-import { cutShort } from "./product";
 
 export type HomeView = "cards" | "list";
 const VIEW_KEY = "swarmpedia.homeView";
@@ -259,21 +259,68 @@ export function homeSections(rows: SubjectSummary[]): { recent: SubjectSummary[]
 /** Recently updated: pages with a page, the most recently added or rebuilt first, at most six. Pure, for tests. */
 export const recentOf = (rows: SubjectSummary[], n = 6): SubjectSummary[] => rows.filter((s) => s.hasPage).sort((a, b) => (b.built ?? b.changed ?? 0) - (a.built ?? a.changed ?? 0) || a.id.localeCompare(b.id)).slice(0, n);
 
+/**
+ * A screenshot is usable on a card when it is a real capture: at least 640 pixels wide and wider than tall. A 1 by 1
+ * placeholder, an icon or a square logo given as a screenshot is not, and the card shows its logo tile instead.
+ */
+export const usableShot = (w: number, h: number) => w >= 640 && h > 0 && w / h >= 1.2;
+
+/**
+ * The picture box without a usable screenshot (revision 44): the logo at its own size, at most 72 pixels, centred on a
+ * pale tint, never enlarged and never cropped; with no logo (or a 1 by 1 placeholder), the first letter at 40 pixels.
+ */
+export function LogoTile({ name, logo }: { name: string; logo: string | null | undefined }) {
+  const [failed, setFailed] = useState<string | null>(null);
+  const ok = !!logo && logo.startsWith("data:image/png;base64,") && failed !== logo;
+  return (
+    <span className="rcard-tile">
+      {ok ? (
+        <img
+          className="rcard-logo"
+          src={logo!}
+          alt=""
+          decoding="async"
+          onError={() => setFailed(logo!)}
+          onLoad={(e) => {
+            if (e.currentTarget.naturalWidth <= 2 || e.currentTarget.naturalHeight <= 2) setFailed(logo!);
+          }}
+        />
+      ) : (
+        <span className="rcard-letter" aria-hidden="true">{initialOf(name)}</span>
+      )}
+    </span>
+  );
+}
+
 /** One image card: screenshot (or the logo on a tinted tile), logo, name, category, one_line, In charge and the first good_to_know. */
 export function RecentCard({ s, items }: { s: SubjectSummary; items: Activity[] | null }) {
   const shot = useCardShot(s, items);
   const href = subjectHref(s.id);
   const isNew = versionsOf(s.id, items) === 1;
-  const charge = s.glance?.controlled;
+  // "In charge" only from the page's short answer, shown whole; no answer at all asks for a rebuild.
+  const charge = s.glance?.controlledShort;
+  const answered = !!s.glance?.controlled;
+  const [unusable, setUnusable] = useState<string | null>(null);
+  const useShot = shot && unusable !== shot ? shot : null;
   return (
     <li className="rcard">
       <a className="rcard-media" href={href} tabIndex={-1} aria-hidden="true">
-        {shot ? (
-          <img src={shot} alt="" width={1280} height={800} decoding="async" loading="lazy" />
+        {useShot ? (
+          <img
+            className="rcard-shot"
+            src={useShot}
+            alt=""
+            width={1280}
+            height={800}
+            decoding="async"
+            loading="lazy"
+            onLoad={(e) => {
+              if (!usableShot(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)) setUnusable(useShot);
+            }}
+            onError={() => setUnusable(useShot)}
+          />
         ) : (
-          <span className="rcard-tile">
-            <SubjectLogo name={s.name} logo={s.logo} size={44} />
-          </span>
+          <LogoTile name={s.name} logo={s.logo} />
         )}
       </a>
       <div className="rcard-body">
@@ -283,17 +330,17 @@ export function RecentCard({ s, items }: { s: SubjectSummary; items: Activity[] 
             {s.name}
           </a>
         </div>
-        {(s.category || isNew || !charge) && (
+        {(s.category || isNew || !answered) && (
           <p className="chips rcard-chips">
             <CategoryChip category={s.category} />
             {isNew && <span className="chip chip-new">New</span>}
-            {!charge && <span className="chip chip-quiet">Needs a rebuild</span>}
+            {!answered && <span className="chip chip-quiet">Needs a rebuild</span>}
           </p>
         )}
         <p className="rcard-line">{lineOf(s)}</p>
         {charge && (
-          <p className="rcard-charge" title={charge}>
-            <span className="quiet">In charge:</span> {cutShort(charge)}
+          <p className="rcard-charge">
+            <span className="quiet">In charge:</span> {charge}
           </p>
         )}
         {s.glance?.good && <p className="rcard-good">{s.glance.good}</p>}
@@ -379,7 +426,7 @@ export function TableMapSwitch() {
 /** One row of All apps: App (logo, name, one_line), In charge, Built on, Used by. */
 export function AppRow({ s, used }: { s: SubjectSummary; used: number | null }) {
   const href = subjectHref(s.id);
-  const charge = s.glance?.controlled;
+  const charge = s.glance?.controlledShort;
   const built = s.glance?.builtOn;
   return (
     <tr>
@@ -395,7 +442,7 @@ export function AppRow({ s, used }: { s: SubjectSummary; used: number | null }) 
           <span className="app-line">{lineOf(s)}</span>
         </span>
       </td>
-      <td className={charge ? "" : "quiet"} title={charge}>{charge ? cutShort(charge) : s.hasPage ? "Needs a rebuild" : ""}</td>
+      <td className={charge ? "" : "quiet"}>{charge ? charge : s.hasPage && !s.glance?.controlled ? "Needs a rebuild" : ""}</td>
       <td className={built ? "" : "quiet"}>{built ?? ""}</td>
       <td className="num">{s.hasPage ? (used === null ? "…" : used.toLocaleString("en-US")) : ""}</td>
     </tr>

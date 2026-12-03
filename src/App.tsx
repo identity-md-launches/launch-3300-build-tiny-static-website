@@ -6,6 +6,9 @@ import { ACTIONS, CHAIN_ID, EMPTY_SELECTOR, ERC20_ABI, ETHERSCAN, IMD, INTAKE, I
 import {
   MAX_OBJECTIVE,
   fitsObjective,
+  fitChannels,
+  deepObjective,
+  DEEP_BUDGET,
   TEMPLATE_KIND,
   TEMPLATE_TITLES,
   TEMPLATE_HINTS,
@@ -55,7 +58,7 @@ import type { Activity } from "./useActivity";
 import { NoteForm, SuggestProvider, TrayBar, type Quote } from "./Suggest";
 import { parseItems, takeConfirmSeed, type ConfirmSeed } from "./changes";
 import { CHANGES, DEEP, FIRST_PAGE, REBUILD, type RequestKind } from "./requests";
-import { BuildMode, type Mode } from "./BuildMode";
+import { BuildMode, DEFAULT_MODE, DeepPrice, type Mode } from "./BuildMode";
 import { actionId, askFor, noteShownPrice, prepareAsk, priceOfAsk, readPrice, shownPrice, type Ask, type Prepared } from "./requests/ask";
 
 export { askFor, priceOfAsk, type Ask };
@@ -110,13 +113,17 @@ export async function askInstructionsReachable(a: Pick<Ask, "instructions" | "ki
 export function rebuildAsk(prior: Prior, subject: SubjectRef, hasPage: boolean, channels: ChannelTie[] = [], moreChannels = 0, leads: string[] = [], deep = false): Ask {
   const kind = deep ? DEEP : hasPage ? REBUILD : FIRST_PAGE;
   const what = hasPage ? `Rebuild the page of ${subject.id}` : `Create the page of ${subject.id}`;
-  const a = askFor(kind, { prior, subject, channels, moreChannels, leads, first: !hasPage }, { title: deep ? `${what} (deep research)` : what });
+  // A goal takes at most 3,000 characters: Deep lists the known channels that fit DEEP_BUDGET, strong ties first, and
+  // counts the rest ("and N more"), like a rebuild does within its own 7,900.
+  const first = !hasPage;
+  const fit = deep ? fitChannels(channels, (list, more) => deepObjective(prior, subject, list, moreChannels + more, { first, leads }).length, DEEP_BUDGET) : { list: channels, more: 0 };
+  const a = askFor(kind, { prior, subject, channels: fit.list, moreChannels: moreChannels + fit.more, leads, first }, { title: deep ? `${what} (Deep research)` : what });
   const body = a.body as { objective: string };
   return {
     ...a,
     subject: subject.id,
     rebuild: true,
-    warning: fitsObjective(body.objective.length) ? undefined : `The objective is ${body.objective.length.toLocaleString("en-US")} characters, over the ${MAX_OBJECTIVE.toLocaleString("en-US")} this site allows (IMD refuses more than 8,000). It would be refused.`,
+    warning: a.warning ?? (fitsObjective(body.objective.length) ? undefined : `The request text is too long: ${body.objective.length.toLocaleString("en-US")} characters, ${(body.objective.length - MAX_OBJECTIVE).toLocaleString("en-US")} over the ${MAX_OBJECTIVE.toLocaleString("en-US")} this site allows a job (IMD refuses more than 8,000).`),
   };
 }
 
@@ -171,7 +178,7 @@ function RebuildCard({ onAsk, rec, price, onRefresh, refreshing, known = true, u
   const rebuild = !!rec.page || jobs.finished;
   const [leadsRaw, setLeadsRaw] = useState("");
   const leads = planLeads(leadsRaw);
-  const [mode, setMode] = useState<Mode>("standard");
+  const [mode, setMode] = useState<Mode>(DEFAULT_MODE);
   const ask = rebuildAsk(rec.prior, rec.subject, rebuild, rec.promptChannels.list, rec.promptChannels.more, leads.links, mode === "deep");
   const prior = priorText(rec.prior);
   // Never opened for payment over the limit: the objective must fit in 7,900 characters.
@@ -245,7 +252,7 @@ function RebuildCard({ onAsk, rec, price, onRefresh, refreshing, known = true, u
       ) : (
         <SnapshotNote rec={rec} onRefresh={onRefresh} refreshing={refreshing} />
       )}
-      {rec.snapshot.ok && !running && <BuildMode id="rebuild-mode" mode={mode} set={setMode} />}
+      {rec.snapshot.ok && !running && <BuildMode id="rebuild-mode" mode={mode} set={setMode} quick={price} />}
       {rec.snapshot.ok && !running && <LeadsField id="rebuild-leads" value={leadsRaw} onChange={setLeadsRaw} plan={leads} />}
       {rec.snapshot.ok && ask.warning && <p className="warn">{ask.warning}</p>}
       {running ? (
@@ -615,7 +622,8 @@ function PayDialog({ ask, quoted, onClose, onSent, running, exists = false }: { 
   };
 
   const pay = async () => {
-    if (payment.current.busy || !address) return;
+    // An objective over its order's limit is never paid for (lengthProblem): IMD would refuse it.
+    if (payment.current.busy || !address || ask.warning) return;
     setMsg("");
     const from = address;
     const out = await payment.current.pay(
@@ -747,6 +755,10 @@ function PayDialog({ ask, quoted, onClose, onSent, running, exists = false }: { 
                 A rebuild is running, started {startedAt(running!)} by <PayerLink name={payerName(running!)} address={running!.req.payer} />.{" "}
                 <a href={jobLink(running!.jobId, running!.req.transactionHash)} target="_blank" rel="noopener noreferrer">Follow on the explorer</a>
               </p>
+            ) : ask.warning ? (
+              <button className="btn btn-primary" disabled>
+                Pay
+              </button>
             ) : !isConnected ? (
               <><Connect /><span className="small">Connect a wallet to pay.</span></>
             ) : !right ? (
@@ -1078,6 +1090,7 @@ export default function App() {
   }, []);
   const rebuildQuote = useKindPrice(REBUILD);
   const firstQuote = useKindPrice(FIRST_PAGE);
+  const deepQuote = useKindPrice(DEEP);
   const changesQuote = useKindPrice(CHANGES);
   // Requests not sent through this record's instructions are left out of every view but Activity (counts.ts).
   const counted = useMemo(() => (activity.items ? readable(activity.items) : null), [activity.items]);
@@ -1125,13 +1138,13 @@ export default function App() {
     if (plan.needsReads) return `The page of ${ref.id} dropped lines whose files must be read first. Open its page and rebuild it from Contribute.`;
     if (!plan.ok) return `An earlier result of ${ref.id} could not be read yet. Open its page and use Refresh.`;
     const a = rebuildAsk(plan.prior, ref, plan.hasPage, plan.channels, plan.moreChannels, input.leads ?? [], !!input.deep);
-    if (a.warning) return a.warning;
+    // Over its order's limit the dialog opens with the reason and its pay button off: nothing can be paid.
     openAsk(a);
     return null;
   };
 
   return (
-    <>
+    <DeepPrice.Provider value={deepQuote.text}>
       <a className="skip" href="#root-main" onClick={(e) => { e.preventDefault(); document.getElementById("root-main")?.focus(); }}>Skip to content</a>
       <header className="top">
         <div className="top-row">
@@ -1214,6 +1227,6 @@ export default function App() {
         />
       )}
       {toast && <SendBar sent={toast} state={sendState} items={activity.items} jobs={jobs} onDone={hideToast} />}
-    </>
+    </DeepPrice.Provider>
   );
 }

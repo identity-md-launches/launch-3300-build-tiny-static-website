@@ -1818,7 +1818,7 @@ main > .tabs, .tabs { max-width: var(--app-max); width: 100%; margin-inline: aut
 .rcard-media img { object-fit: cover; object-position: top; }
 .rcard-body { flex: 1 1 auto; }
 .rcard-line { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
-.rcard-charge { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rcard-charge { overflow-wrap: anywhere; }
 .chip-quiet { color: var(--color-text-secondary); border-style: dashed; }
 .rcards-three { grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
 @media (min-width: 64rem) { .rcards-three { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
@@ -1841,3 +1841,43 @@ main > .tabs, .tabs { max-width: var(--app-max); width: 100%; margin-inline: aut
 .questions, .questions .question { min-width: 0; }
 .questions .question { overflow-wrap: anywhere; }
 .questions .q-text { overflow-wrap: anywhere; }
+
+/* Revision 44: the card picture box without a usable screenshot is a logo tile. The logo keeps its own size (at most
+   72 pixels), centred on a pale tint, never enlarged and never cropped; with no logo, the first letter at 40 pixels.
+   Only the screenshot fills the box (.rcard-shot), so no rule can stretch the logo. */
+.rcard-media img.rcard-shot { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.rcard-media .rcard-tile { position: absolute; inset: 0; display: grid; place-items: center; width: 100%; height: 100%; background: var(--color-accent-subtle); }
+.rcard-media img.rcard-logo { position: static; display: block; width: auto; height: auto; max-width: 72px; max-height: 72px; object-fit: contain; }
+.rcard-letter { font-size: 40px; line-height: 1; font-weight: 700; color: var(--color-text-secondary); }
+
+/* Build mode (Deep first, then Quick): name, one line, price. */
+.build-mode-opt { align-items: flex-start; padding-block: 4px; }
+.build-mode-opt input { margin-top: 3px; flex: none; }
+.build-mode-text { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.build-mode-name { font-weight: 600; }
+.build-mode-line { color: var(--color-text-secondary); font-size: var(--text-small); }
+.build-mode-price { flex: none; font-size: var(--text-small); white-space: nowrap; }
+
+/* Activity: a refusal in plain words, the raw reason behind "details". */
+.refused-plain p { margin: 0; }
+.refusal-raw summary { cursor: pointer; text-decoration: underline; color: var(--color-text-secondary); font-size: var(--text-small); min-height: 24px; }
+
+/* Revision 44, the app page on a phone: name and one line, "Open the app" at full width, In plain words, Good to know,
+   the facts box, then everything else (the source order). From 64rem: screenshots, In plain words, Good to know and
+   the rest in the main column, the facts box sticky beside them, its own "Open the app" in it. */
+.pp-main:empty { display: none; }
+.pp-open-phone { width: 100%; justify-content: center; }
+.pp-side .pp-open-side { display: none; }
+@media (min-width: 64rem) {
+  .pp-open-phone { display: none; }
+  .pp-side .pp-open-side { display: inline-flex; }
+  .pp-grid { grid-template-areas: none; row-gap: var(--gap-section); }
+  .pp-grid > .pp-main { grid-area: auto / 1 / auto / 2; }
+  .pp-grid > .pp-shots-wrap { order: -1; }
+  .pp-grid > .pp-side { grid-area: 1 / 2 / span 3 / 3; }
+}
+
+/* Revision 44: the tab row keeps at least 20 pixels between names and scrolls inside its own row when it does not fit;
+   names never touch and never wrap. */
+main > .tabs, .tabs { flex-wrap: nowrap; gap: 0 20px; justify-content: flex-start; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; overscroll-behavior-x: contain; min-width: 0; }
+.tabs a, main > .tabs a { flex: none; padding: 0; white-space: nowrap; }

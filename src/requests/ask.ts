@@ -3,7 +3,7 @@
  * request the site offers goes through askFor, so its action, body and price are always its kind's own.
  */
 import { pad, stringToHex } from "viem";
-import { IMD, INTAKE, INTAKE_ABI } from "../config";
+import { IMD, INTAKE, INTAKE_ABI, ORDER_LIMITS } from "../config";
 import type { InstructionName } from "../instructions";
 import { publicClient } from "../reads";
 import type { PriceReader, RequestKind } from "./kind";
@@ -34,6 +34,18 @@ export interface Ask {
   price?: () => Promise<bigint>;
 }
 
+const n = (x: number) => x.toLocaleString("en-US");
+/**
+ * Counted before the wallet opens: an objective longer than its order accepts (ORDER_LIMITS) is refused by IMD, so the
+ * site never offers it for payment. One plain line saying by how much, or null when it fits or the order has none.
+ */
+export function lengthProblem(action: string, body: Record<string, unknown>): string | null {
+  const limit = ORDER_LIMITS[action];
+  const o = body.objective;
+  if (!limit || typeof o !== "string" || o.length <= limit.max) return null;
+  return `The request text is too long: ${n(o.length)} characters, ${n(o.length - limit.max)} over the ${n(limit.max)} ${limit.name} accepts. Shorten it, for example with fewer or shorter links, before you pay.`;
+}
+
 /** An Ask for a request kind (src/requests/): its action, tag kind, body, instructions and price reading. */
 export function askFor<I>(kind: RequestKind<I>, input: I, extra: Pick<Ask, "title"> & Partial<Ask>): Ask {
   return askOf(kind, kind.body(input), extra);
@@ -41,7 +53,8 @@ export function askFor<I>(kind: RequestKind<I>, input: I, extra: Pick<Ask, "titl
 
 /** The same for a body the kind has already built (the tray plans its body as the visitor edits). */
 export function askOf<I>(kind: RequestKind<I>, body: Record<string, unknown>, extra: Pick<Ask, "title"> & Partial<Ask>): Ask {
-  return { action: kind.action, kind: kind.tagKind, kindId: kind.id, body, instructions: kind.instructions, price: () => kind.price(readPrice, body), ...extra };
+  const tooLong = lengthProblem(kind.action, body);
+  return { action: kind.action, kind: kind.tagKind, kindId: kind.id, body, instructions: kind.instructions, price: () => kind.price(readPrice, body), ...extra, ...(tooLong ? { warning: tooLong } : {}) };
 }
 
 /** What IMD charges for this exact request: the kind's own price reading, else the Intake's price for its action. */

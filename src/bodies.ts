@@ -406,6 +406,11 @@ export function parsePrior(objective: unknown): { files: { n: number; url: strin
  * links is this minus the rest of the objective, leaving 100 characters of margin.
  */
 export const MAX_OBJECTIVE = 7900;
+/**
+ * The most a Deep objective is built to (a goal order takes at most 3,000 characters, see ORDER_LIMITS): its known
+ * channels are fitted to this, so a 100-character subject with its page and channels stays at or under 2,800.
+ */
+export const DEEP_BUDGET = 2800;
 /** Whether a finished rebuild or changes objective fits. */
 export const fitsObjective = (length: number) => length <= MAX_OBJECTIVE;
 
@@ -415,10 +420,10 @@ const TIE_RANK = { strong: 0, linked: 1, weak: 2, none: 3 } as const;
  * with F1 and no channels); the channels may then take at most half of what is left, strong ties first, so results
  * still fit. The rest are counted ("and N more listed in the page shown (F1)"), never dropped from the record.
  */
-export function fitChannels(ties: ChannelTie[], measure: (list: ChannelTie[], more: number) => number): { list: ChannelTie[]; more: number } {
+export function fitChannels(ties: ChannelTie[], measure: (list: ChannelTie[], more: number) => number, max = MAX_OBJECTIVE): { list: ChannelTie[]; more: number } {
   const order = [...ties].sort((a, b) => TIE_RANK[a.tie] - TIE_RANK[b.tie]);
   const base = measure([], 0);
-  const cap = Math.min(MAX_OBJECTIVE, base + Math.floor(Math.max(0, MAX_OBJECTIVE - base) / 2));
+  const cap = Math.min(max, base + Math.floor(Math.max(0, max - base) / 2));
   for (let k = order.length; k > 0; k--) if (measure(order.slice(0, k), order.length - k) <= cap) return { list: order.slice(0, k), more: order.length - k };
   return { list: [], more: order.length };
 }
@@ -531,7 +536,10 @@ export function deepBody(p: Prior, subject: SubjectRef, channels: ChannelTie[] =
  */
 export const DEEP_DELIVERY_PREVIOUS =
   "Deliver the page as artifacts/page.json, and paste the same JSON in full in the write-up between a line BEGIN PAGE JSON and a line END PAGE JSON. The logo and screenshots are optional.";
-export const DEEP_DELIVERY_LINES: readonly string[] = [DEEP_TEMPLATE.split("\n")[3]!, DEEP_DELIVERY_PREVIOUS];
+/** The delivery line sent by revision 42, before the Deep objective was shortened to fit a goal's 3,000 characters. */
+export const DEEP_DELIVERY_R42 =
+  "Deliver the page as artifacts/page.json, and paste the same JSON in full in the write-up between a line BEGIN PAGE JSON and a line END PAGE JSON. Also capture up to four screenshots (the top of each main page, 1280 by 960, no wallet connected) and the logo as PNG files, and list each in the page JSON with its file path and sha256. If you cannot deliver image files, say so in notes.";
+export const DEEP_DELIVERY_LINES: readonly string[] = [DEEP_TEMPLATE.split("\n")[3]!, DEEP_DELIVERY_R42, DEEP_DELIVERY_PREVIOUS];
 export function readDeepObjective(o: unknown): { subject: string; page: string } | null {
   if (typeof o !== "string") return null;
   const parts = o.split("\n");

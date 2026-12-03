@@ -644,7 +644,7 @@ export function SideColumn({ m, page, name, me, graph }: { m: RecordModel; page:
       <div className="side-card">
         <div className="side-actions">
           {page.app && (
-            <a className="btn btn-primary btn-wide" href={page.app.url} target="_blank" rel="noopener noreferrer">
+            <a className="btn btn-primary btn-wide pp-open-side" href={page.app.url} target="_blank" rel="noopener noreferrer">
               Open the app
               <span className="sr-only"> ({page.app.label}, opens in a new tab)</span>
             </a>

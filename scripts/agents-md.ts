@@ -9,7 +9,7 @@ import { MAX_OBJECTIVE, deepBody } from "../src/bodies";
 import { DEEP_LEAD } from "../src/config";
 import { CHECK_QUESTIONS, LINK_TYPES } from "../src/graph";
 import { describeSubject, refFromId, refFromInput } from "../src/subject";
-import { SITE_TAGLINE as HOME_HEADING } from "../src/config";
+import { HOME_HEADING } from "../src/config";
 import { ACTIONS, API, IMD, INTAKE, INSTRUCTIONS_GATEWAY, TOPIC_COMPLETED, TOPIC_REQUESTED, APP_TAG, LAUNCH_BLOCK } from "../src/config";
 import { CHANGES_TEMPLATE, CHANGE_MAX_LINKS, NOTE_MAX, READ_MAX_LINKS, changesBody, itemsText, lineTarget, noTarget, sentenceTarget, type Change } from "../src/changes";
 import { LEGACY_PRESETS, filedUnder, questionContract, questionPage, questionPost, templateBody, SOURCE_TEMPLATE, EDIT_TEMPLATE, REBUILD_TEMPLATE, EDIT_MAX_LINKS, EDIT_MAX_TEXT, editBody, encodeBody, LEADS_MAX, oracleBody, priorText, questionP4, contractDefinitions, rebuildBody, sourceBody, SOURCE_MAX_LINKS, SOURCE_MAX_URL, SOURCE_MAX_OBJECTIVE } from "../src/bodies";
@@ -124,8 +124,8 @@ and Contributors beside Add an app. The search icon opens the field on its own f
 a dropdown (logo, name, domain); Enter opens the first; with no match a domain or address is offered as "Create the
 page for <text>", which opens Home with the bar filled in.
 
-**Home** (\`#/\`). The heading "See what an onchain app really does before you use it." and under it "What it does, who
-is in charge, and what it stands on, in plain words. Checked against the contracts by IMD, a swarm of AI agents."
+**Home** (\`#/\`). The browser title is "Swarmpedia: discover and understand onchain apps". The heading "Discover onchain apps and understand how they work."
+and under it "What each app does, who is in charge and what it is built on, in plain words. Researched and checked against the contracts by IMD, a swarm of AI agents."
 Then the one Look it up bar, which searches and adds. Then, using the whole 1180 pixel column:
 - With twelve apps or fewer, one section, **Apps**. With more than twelve, **Recently updated** comes first: one row of
   the three most recently added or rebuilt apps, and Apps holds the rest. No app appears twice on Home.
@@ -134,9 +134,11 @@ Then the one Look it up bar, which searches and adds. Then, using the whole 1180
 - **Apps**: the sort (default **Recently built**: the shown page's build time, so a correction never lifts an older
   page; Recently changed, Newest added and the others stay selectable), a **Cards | Table | Map** switch (Cards by default, the choice remembered in this browser; Map
   opens \`#/map\`), the category chips and the Saved and Needs a rebuild filters, then the apps, most recently added or
-  rebuilt first. A card has one fixed 16 by 10 picture box (the first readable screenshot, cropped from the top, or
-  the logo on a tinted tile), logo and name, the category chip with "New" or a quiet "Needs a rebuild" chip beside it,
-  one_line in at most three lines, "In charge:" on one line from the short answer, and the first good_to_know
+  rebuilt first. The count line reads "8 apps, …". A card has one fixed 16 by 10 picture box (the first readable
+  screenshot, cropped from the top; without one a logo tile: the logo at its own size, at most 72 pixels, centred on a
+  pale tint, never enlarged or cropped, or the first letter at 40 pixels with no logo), logo and name, the category
+  chip with "New" or a quiet "Needs a rebuild" chip beside it, one_line in at most three lines, "In charge:" only when
+  the page has the short answer (never a sentence cut in the middle), and the first good_to_know
   sentence. Every card in a row has the same height. The table shows App, In charge, Built on and Used by.
 
 The three example cards (proof, statement, claim) are on **How it works** (\`#/docs\`), not on Home.
@@ -761,8 +763,13 @@ visitors with the same chain data see the same map.
 
 ## Deep research body (\`${ACTIONS.goal}\`), with no tag and no outputs
 
-The first-page dialog and Rebuild offer "Standard: one agent, about 15 minutes" (the job above, the default) and
-"Deep: many agents, about an hour". Deep sends \`${ACTIONS.goal}\` through the same Intake \`request\` call, its
+"Add an app" and a page's Rebuild offer two ways, Deep first and selected: **Deep**, "a longer research run that also
+checks the contracts on chain", and **Quick**, "a single job, faster and shorter" (the job above). Both show their
+price, read live, before paying. Before the wallet opens the site counts every objective against its order's limit
+(a goal 3,000 characters, a new job 8,000, a continued job 7,000); over it, the pay button stays off and one line says
+by how much. Deep fits its known channels to 2,800 characters, strong ties first, and counts the rest. A request IMD
+refused for its length shows in Activity as "Refused: the request text was too long. Nothing was built.", with the
+raw reason behind "details". Deep sends \`${ACTIONS.goal}\` through the same Intake \`request\` call, its
 price read live with \`priceOf\`. The body is exactly:
 
 ${fence(JSON.stringify(deepBody(none, EXAMPLE_REF, [], 0, { first: true }), null, 2), "json")}

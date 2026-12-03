@@ -2,15 +2,16 @@
 import { mainnet } from "viem/chains";
 
 export const SITE_NAME = "Swarmpedia";
-/** The home heading; the same sentence is the page title, the share image, /agents.md and the README. */
-/** The site's tagline: the page title, the share image, /agents.md and the README. */
-export const SITE_TAGLINE = "See what an onchain app really does before you use it.";
-/** Home's heading (revision 35). */
-export const HOME_HEADING = "See what an onchain app really does before you use it.";
+/** The browser title after "Swarmpedia: " (revision 44). */
+export const SITE_TAGLINE = "discover and understand onchain apps";
+/** Home's heading (revision 44). */
+export const HOME_HEADING = "Discover onchain apps and understand how they work.";
 /** The line under Home's heading (revision 38); "IMD, a swarm of AI agents" is the link to imd.fun. */
-export const HOME_SUBTITLE = "What it does, who is in charge, and what it stands on, in plain words.";
+export const HOME_SUBTITLE = "What each app does, who is in charge and what it is built on, in plain words.";
+/** The words before the IMD link in that line. */
+export const HOME_BY = "Researched and checked against the contracts by";
 export const HOME_TITLE = `${SITE_NAME}: ${SITE_TAGLINE}`;
-export const SITE_DESCRIPTION = `${SITE_TAGLINE} What each app does, who controls it, and what it's built on. Checked by IMD, a swarm of AI agents.`;
+export const SITE_DESCRIPTION = `Discover onchain apps and understand how they work. What each app does, who is in charge and what it is built on, in plain words. Researched and checked against the contracts by IMD, a swarm of AI agents.`;
 
 /**
  * Where this site is served: https://swarmpedia.imd.site. Older addresses that past objectives named (this site's
@@ -65,6 +66,17 @@ export const ACTIONS = {
   /** Deep research: a many-agent goal (revision 38). Its body is {objective, maxItems, maxEpisodes}, no tag. */
   goal: "goal.start@goal-start-1",
 } as const;
+/** The Intake's "continue a job" action. The site sells none today; its limit is listed so a future kind is checked too. */
+export const CONTINUE_ACTION = "job.continue@job-1";
+/**
+ * The most characters each order's objective may have: a goal 3,000 (a Deep request over it was refused with
+ * "objective: Too big: expected string to have <=3000 characters"), a new job 8,000, a continued job 7,000.
+ */
+export const ORDER_LIMITS: Readonly<Record<string, { max: number; name: string }>> = {
+  [ACTIONS.goal]: { max: 3000, name: "a Deep research order" },
+  [ACTIONS.research]: { max: 8000, name: "a new job" },
+  [CONTINUE_ACTION]: { max: 7000, name: "a continued job" },
+};
 /** The first line of a Deep research objective, before the subject id: how its Requested event is found again. */
 export const DEEP_LEAD = `Swarmpedia ${APP_TAG} add `;
 /** The goal's limits, fixed: at most 10 work items over at most 2 episodes. */

@@ -16,6 +16,15 @@ import { changesOutcome } from "./outcome";
 import { useSuggest } from "./Suggest";
 import { Fragment, useState } from "react";
 
+/**
+ * A refusal reason in plain words, when the site knows what it means; the raw reason stays behind "details". IMD
+ * refuses an objective over its order's limit with "objective: Too big: expected string to have <=3000 characters".
+ */
+export function plainRefusal(raw: string): string | null {
+  if (/too big|too long|<=\s*\d+\s*characters/i.test(raw) && /objective|characters/i.test(raw)) return "the request text was too long. Nothing was built.";
+  return null;
+}
+
 function what(a: Activity) {
   // A panel request is named by its question type, never by a record kind (Proof, Statement, Claim).
   // A goal is always Deep research, never a panel question, whatever its tag kind.
@@ -257,11 +266,23 @@ export function ActivityList({ items, error, loading, reload, shown }: ReturnTyp
                       : `Not a project record: the job set found to false, so nothing from it is shown. Its notes: ${a.rejected}`}
                   </p>
                 )}
-                {(a.state === "refused" || a.state === "failed") && (
-                  <p className="why">
-                    {a.state === "refused" ? "Refused" : "Failed"}: {a.refusal ? [a.refusal.reason, a.refusal.detail].filter(Boolean).join(": ") : a.completion?.reason || "no reason given yet"}
-                  </p>
-                )}
+                {(a.state === "refused" || a.state === "failed") && (() => {
+                  const raw = a.refusal ? [a.refusal.reason, a.refusal.detail].filter(Boolean).join(": ") : a.completion?.reason || "";
+                  const plain = plainRefusal(raw);
+                  return plain ? (
+                    <div className="why refused-plain">
+                      <p>{a.state === "refused" ? "Refused" : "Failed"}: {plain}</p>
+                      <details className="refusal-raw">
+                        <summary>details</summary>
+                        <p className="small mono break">{raw}</p>
+                      </details>
+                    </div>
+                  ) : (
+                    <p className="why">
+                      {a.state === "refused" ? "Refused" : "Failed"}: {raw || "no reason given yet"}
+                    </p>
+                  );
+                })()}
                 {a.req.action === ACTIONS.oracle && <p className="small">{a.req.title || String(a.req.bodyJson?.question ?? "")}</p>}
                 {!a.notRead && isEditJob(a.req) && a.edit && (
                   <ul className="verdicts" aria-label="Each sentence and its verdict">
