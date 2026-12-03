@@ -14,18 +14,19 @@ describe("the map's control column", () => {
     expect([...CONTROL_TYPES].sort()).toEqual(["can_change", "owned_by"]);
     const m = layoutMap(SAMPLE_PAGES, all);
     const left = m.boxes.filter((b) => b.col === 0);
-    // Example Swap's shared wallet (owned_by), Example Lend not checked, Example NFT: Nobody.
-    expect(left.map((b) => b.name).sort()).toEqual(["Nobody", "exswap.eth", "not checked yet"]);
+    // Example Swap's shared wallet (owned_by); Example Lend and Example NFT: one Nobody each (revision 46).
+    expect(left.map((b) => b.name).sort()).toEqual(["Nobody", "Nobody", "exswap.eth"]);
     expect(m.edges.some((e) => e.type === "deployed_by")).toBe(false);
     expect(m.boxes.some((b) => b.id === "eip155:8453:0x4444444444444444444444444444444444444444")).toBe(false);
-    const nobody = left.find((b) => b.name === "Nobody")!;
-    expect(nobody.kind).toBe("nobody");
-    expect(m.edges.filter((e) => e.to === nobody.key).map((e) => e.from)).toEqual(["s:example-nft.art"]);
+    const nobody = left.filter((b) => b.name === "Nobody");
+    expect(nobody.every((b) => b.kind === "nobody")).toBe(true);
+    expect(m.edges.filter((e) => nobody.some((b) => b.key === e.to)).map((e) => e.from).sort()).toEqual(["s:example-lend.xyz", "s:example-nft.art"]);
   });
   it("hiding owned_by never makes up a Nobody box", () => {
     const on = new Set<LinkType>(LINK_TYPES.filter((t) => t !== "owned_by"));
     const m = layoutMap(SAMPLE_PAGES, on);
-    expect(m.boxes.filter((b) => b.name === "Nobody")).toHaveLength(1);
+    // Example Swap's owned_by is hidden, not missing: no Nobody for it. Lend and NFT keep theirs.
+    expect(m.boxes.filter((b) => b.name === "Nobody")).toHaveLength(2);
     expect(hasControlLink(SAMPLE_PAGES[0]!)).toBe(true);
     expect(hasControlLink(SAMPLE_PAGES[2]!)).toBe(false);
   });

@@ -91,6 +91,17 @@ const Ctx = createContext<SuggestState | null>(null);
  * shown, in a job not folded in, or through the from origins of a rebuild that carried it forward (its id may have
  * changed). Null when it is no longer shown: the visitor chooses the row again before submitting.
  */
+/**
+ * The tray's one length warning, with the exact excess: over the 8,000 a new job accepts, else over this site's own
+ * 7,900 budget for a set of changes.
+ */
+export function trayTooLong(length: number): string {
+  const n = (x: number) => x.toLocaleString("en-US");
+  const order = 8000;
+  const [max, where] = length > order ? [order, "a new job accepts"] : [MAX_OBJECTIVE, "this site allows a set of changes"];
+  return `The request text is too long: ${n(length)} characters, ${n(length - max)} over the ${n(max)} ${where}. Remove a change or shorten a note.`;
+}
+
 export function liveTarget(rec: Pick<RecordModel, "scope" | "resolve">, t: ChangeTarget): ChangeTarget | null {
   if (t.kind === "sentence" || t.kind === "none") return t;
   if (t.lost) return null;
@@ -835,7 +846,7 @@ function Review({ rec, quote, onClose, onAsk }: { rec: RecordModel; quote: Quote
         <p className="small review-meta">
           {n - noSource} with a source, {noSource} without
           <span aria-hidden="true"> · </span>
-          {plan.over ? `over the ${MAX_OBJECTIVE.toLocaleString("en-US")}-character limit` : `room for about ${plan.room} more`}
+          {plan.over ? "too long, see below" : `room for about ${plan.room} more`}
         </p>
         <ol className="review">
           {list.map((c) => (
@@ -887,7 +898,7 @@ function Review({ rec, quote, onClose, onAsk }: { rec: RecordModel; quote: Quote
           </div>
         )}
         {!ready && <p className="warn">{rec.snapshot.why}</p>}
-        {plan.over && <p className="warn">The request is {plan.body.objective.length.toLocaleString("en-US")} characters, over the {MAX_OBJECTIVE.toLocaleString("en-US")} this site allows. Remove a change or shorten a note.</p>}
+        {plan.over && <p className="warn">{trayTooLong(plan.body.objective.length)}</p>}
         {held > 0 && <p className="warn">{plural(held, "change")} above need{held === 1 ? "s" : ""} your attention before you submit.</p>}
         <div className="review-foot">
           <p className="review-price">

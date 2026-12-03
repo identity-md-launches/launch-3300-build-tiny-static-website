@@ -59,8 +59,9 @@ describe("map and used by", () => {
     // Ethereum is pointed at by two subjects and appears once.
     expect(l.boxes.filter((b) => b.id === "eip155:1")).toHaveLength(1);
     expect(l.boxes.find((b) => b.name === "exswap.eth")!.col).toBe(0);
-    // Example Lend has no who_controls_it: a dashed "not checked yet" box on the left.
-    expect(l.boxes.some((b) => b.kind === "unknown" && b.col === 0)).toBe(true);
+    // Example Lend has no control link: one quiet "Nobody" box on the left (revision 46, item 13).
+    expect(l.boxes.some((b) => b.kind === "unknown")).toBe(false);
+    expect(l.boxes.filter((b) => b.kind === "nobody" && b.col === 0)).toHaveLength(2);
     // Stable: the same input gives the same positions.
     expect(layoutMap(SAMPLE_PAGES, all)).toEqual(l);
   });

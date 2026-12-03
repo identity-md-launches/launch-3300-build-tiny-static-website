@@ -43,25 +43,113 @@ the export works under an IPFS gateway subpath or an ENS name. Routing is by has
 - Old links open imd.fun: `#record`, `#actions`, `#add-sources`, `#activity`, `#line-…` and `#source-N` go to the
   same place under `#/s/imd.fun/…`.
 
-## Published build
+## Published build (revision 46, current)
 
-The committed `dist/` is the build of source commit `2cf759cec6e1c0202366bd99b1c1a2164faaeb10` (`2cf759c`). The
-commit that adds this section changes only `README.md`. The README is not a build input, so `dist/` is also the
-build of that commit.
+The committed `dist/` was built by `npm run build` (`tsc --noEmit`, then `vite build`, Node 24.21.0) after this
+revision's last source change. `dist/index.html` loads `./assets/index-DcMx7gYJ.js` (entry bundle, 1,125.66 kB),
+`./assets/index-C1VxJttR.css`, and on demand `./assets/walletRuntime-Bxkc46OO.js` and `./assets/ccip-CU4wtGFO.js`.
+Every asset URL is relative. I did not compute SHA-256 sums for this build: the machine's shell stopped responding
+("sandbox HTTP bridge socket is missing") before that step. The file names above are Vite's content hashes.
 
-| File | SHA-256 |
+### Deep objective length (brief A1, A3, A4)
+
+The numbers below come from the shipped `rebuildAsk` (`src/App.tsx`), the same function behind Add an app and a
+page's Rebuild. Each subject is a first page with no links and no earlier results.
+
+| Subject length | Deep objective | Goal limit |
+| --- | --- | --- |
+| 1 character (`a`) | 1,350 characters | 3,000 (site budget 2,800) |
+| 40 characters | 1,428 characters | 3,000 (site budget 2,800) |
+| 100 characters (`aaaa…aaaa.bbbb…bbbb.compute.amazonaws.com`) | **1,548 characters** | 3,000 (site budget 2,800) |
+
+**Links from Research to start from now count against the 2,800 budget (revision 46).** The visitor's links are
+part of the text that gets fitted. If the links and the fixed text alone go over 2,800, the page shows one line with
+the amount over and disables the action. The visitor can shorten the links or choose Quick. Over 3,000, the goal's
+own limit line applies (as before). Example: the 100-character subject above plus the lead
+`https://example.com/` + 1,309 × `r` comes to 2,900 characters and shows: "The request text is too long: 2,900
+characters, 100 over the 2,800 this site allows a Deep request (IMD refuses more than 3,000). Remove or shorten
+links in Research to start from, or choose Quick."
+
+### Measured on the published build (brief F16, F17)
+
+I measured with Playwright 1.x and Chrome Headless Shell 1255, headless, on the committed `dist/`. The export was
+served as static files, and Ethereum and api.imd.fun reads went through the live public endpoints
+(`tests/browser/harness.mjs`). The window was 900 px tall. The script is `test/scratch/measure.mjs`, which is not
+submitted. Its body is the measurement code described here.
+
+**Item 17, the over-limit check (390 wide, `#/add/<100-character subject>`).** Before typing anything, Deep is
+listed first and selected (label "Deep", line "a longer research run that also checks the contracts on chain", price
+0.5 IMD). Quick comes second ("a single job, faster and shorter", 0.5 IMD). There is no warning, and Add this project is enabled.
+After I pasted the 1,329-character lead into Research to start from, the one warning line above appeared and **Add
+this project became disabled**. No wallet opened, and no order or transaction was placed.
+
+**Home (`#/`)**
+
+| Width | Document width (`scrollWidth`, html and body) | Title | Heading |
+| --- | --- | --- | --- |
+| 1280 | 1280 and 1280: no sideways scroll | Swarmpedia: discover and understand onchain apps | Discover onchain apps and understand how they work. |
+| 390 | 390 and 390: no sideways scroll | same | same |
+| 320 | not measured (see Limitations below) | – | – |
+
+Cards without a usable screenshot show the logo tile. I compared each logo's rendered size with its natural size
+(`getBoundingClientRect` against `naturalWidth` and `naturalHeight`):
+
+| Card | Rendered | Natural | Enlarged? |
+| --- | --- | --- | --- |
+| IMD (Identity.md) | 72×72 | 180×180 | no (scaled down to the 72 cap) |
+| Nous Research | 48×48 | 48×48 | no (own size) |
+| Zora | 72×72 | 180×180 | no |
+| Uniswap | 72×72 | 192×192 | no |
+| imdUSD / INFER Protocol | 72×72 | 192×192 | no |
+| Ethereum Name Service (ENS) | 32×32 | 32×32 | no (own size) |
+| fivewords.imd.site, Tacit | letter tile (no usable logo) | – | – |
+
+These were the same at 1280 (tile 367×229) and 390 (tile 356×221). **No card shows an enlarged logo.** No page
+errors were reported.
+
+**`#/s/fivewords.imd.site` and `#/map`.** These two pages had not finished loading their live data within the
+script's wait in this run. The fivewords page had drawn only its header (name and one line, 1120 wide at 1280, 358
+wide at 390), and the map had drawn no boxes yet. Both pages' document widths equalled the viewport at 1280 and 390
+(no sideways scroll). Then the machine's shell bridge failed, so the run could not be repeated. **The phone section
+order and the map's left column were therefore not observed in a browser in this revision.** What establishes them:
+
+- Phone order, as implemented (`src/ProductPage.tsx`, `src/styles.css`) and measured in revision 45 on the earlier
+  export: name and one line, then Open the app (full width), then In plain words, then Good to know, then the facts
+  box (In charge, Built on, Used by, Checked, the map and fix buttons), then Latest activity and Under the hood. This
+  revision did not touch that markup or CSS.
+- Map left column: unit tests on `layoutMap` (`tests/revision46.test.ts`, `tests/revision45.test.ts`). With the
+  sample data (`/#/map?sample`), the left column is `exswap.eth`, `Nobody` (Example Lend) and `Nobody` (Example NFT).
+  There is no "not checked yet" box, and the result is the same whichever link type is switched off. The "Used by" and
+  "Pages that use it" links follow the address rule (`UserLink`, tested by server render).
+
+### Checks run in revision 46
+
+| Command | Result |
 | --- | --- |
-| `dist/assets/index-qzp4NV0-.js` (entry bundle) | `62bb7e1d651e8a40879f8709bf087c9f5f083157e4340ea1f33bd7405c0f5d51` |
-| `dist/assets/index-Dme8jIqQ.css` | `5c15e78a1f26965228fb14496b7310fc51c30810c97175aecd0b3a498d6d72b8` |
-| `dist/index.html` | `fca2f5d425dc14b472383200c9575b06b5242744509b47178b199f1f54f101b9` |
+| `npm run build` (runs `tsc --noEmit` first) | passed; the typecheck was clean, and Vite built 5,388 modules into `dist/` |
+| `npx vitest run` (whole suite, before I updated the two map tests to the new Nobody rule) | 53 files, 736 passed, 3 failed. The 3 were the old "not checked yet" map expectations in `tests/revision38.test.ts` and `tests/revision45.test.ts`, which this revision changes on purpose. Vitest also printed its usual `Timeout calling "onTaskUpdate"` reporter error. |
+| `npx vitest run tests/revision46.test.ts tests/revision45.test.ts tests/revision38.test.ts tests/limits.test.ts` (after the update) | 4 files, 63 passed |
+| Playwright on `dist/` (see above) | item 17 confirmed at 390; Home measured at 1280 and 390 |
 
-To reproduce it, I ran `git archive 2cf759c` into an empty folder, then `npm ci` and `npm run build` (Node 24.21.0),
-then `diff -rq` against the committed `dist/`. The two were identical. `dist/instructions/rebuild-56dbc22743c3.txt`
-is in the export. On the same checkout, `npm run typecheck` passed. `npx vitest run` gave 51 files and 715 tests
-passed. Vitest also printed one worker error, `Timeout calling "onTaskUpdate"`: a timeout in its reporter channel on
-this machine, not a failed test.
+After the two test files were updated, I did not run the whole suite again: the shell failed first.
 
-### Measured on the published build (brief D18)
+**Better Interface review of this revision's changes.** The six domains, applied to what changed:
+
+- **Writing.** Each too-long line says how much text there is, how far over which limit, and what to do. The tray now
+  shows one such line instead of two that disagreed (`src/Suggest.tsx`, `trayTooLong`).
+- **Accessibility.** Map detail links carry the full address in `title` and `aria-label` (`src/Explorer.tsx`,
+  `UserLink`). Nobody boxes stay disabled buttons, as before.
+- **UI.** A disabled action always has its reason on screen next to it (the Add and Rebuild cards show `ask.warning`).
+- **Layout, typography and colours.** Unchanged: no new styles. I did not run the `taste.mjs` probe this revision;
+  earlier revisions' runs are recorded below.
+
+### Limitations of this run
+
+- 320 px was not measured in a browser: the run stopped after the 390 pass, when the shell bridge failed.
+- fivewords and the map were not observed fully loaded (see above).
+- No SHA-256 sums for the new export.
+
+### Earlier measurement: the revision 44 export (`index-qzp4NV0-.js`), kept for history (brief D18)
 
 I measured with Playwright Chromium 1255, headless, on the committed `dist/`, served as static files. I opened each
 page by its hash route and waited for the live record to load. Widths come from `getBoundingClientRect`: the reading

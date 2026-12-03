@@ -367,7 +367,7 @@ const PAD = 16;
  * A thing several subjects point at is one box. Positions are computed (no physics): middle boxes in name order; side
  * boxes ordered by the mean row of the subjects pointing at them. A subject with no owned_by or can_change link at all
  * (counted from its links, not from the types switched on, so hiding a type never makes one up) gets one quiet
- * "Nobody" box on the left; when its page has not checked who controls it, a dashed "not checked yet" box instead.
+ * "Nobody" box on the left (item 13), also when its page has not checked who controls it.
  */
 export function layoutMap(pages: GraphPage[], on: Set<LinkType>): MapLayout {
   const subjects = pages.filter((p) => p.links.length > 0).sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
@@ -419,8 +419,9 @@ export function layoutMap(pages: GraphPage[], on: Set<LinkType>): MapLayout {
     }
     if (!hasControlLink(p)) {
       const key = `u:${p.id}`;
-      const unknown = p.controlUnknown;
-      side.set(key, { box: { key, id: "", col: 0, name: unknown ? "not checked yet" : "Nobody", kind: unknown ? "unknown" : "nobody", x: 0, y: 0 }, rows: [row] });
+      // Item 13 (revision 46): no owned_by or can_change link is always one quiet "Nobody" box, whatever the page's
+      // answer to who controls it says and whichever link filter is on.
+      side.set(key, { box: { key, id: "", col: 0, name: "Nobody", kind: "nobody", x: 0, y: 0 }, rows: [row] });
       addEdge({ from: `s:${p.id}`, to: key, type: "unknown", label: "" });
     }
   });

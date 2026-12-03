@@ -429,7 +429,9 @@ function MapPanel({ box, pages, sample, names, onClose }: { box: MapBox; pages: 
       {users.length ? (
         <ul className="map-users">
           {users.map((u) => (
-            <li key={u.id}>{sample ? u.name : <a href={subjectHref(u.id)}>{u.name}</a>}</li>
+            <li key={u.id}>
+              <UserLink id={u.id} name={u.name} ens={ensOf(names, graphIdOf(u.id))} sample={sample} />
+            </li>
           ))}
         </ul>
       ) : (
@@ -441,6 +443,24 @@ function MapPanel({ box, pages, sample, names, onClose }: { box: MapBox; pages: 
         </a>
       )}
     </aside>
+  );
+}
+
+/**
+ * A page in a map detail's "Used by" or "Pages that use it" list, by the address rule (item 14): its ENS name, else any
+ * address in its name shortened to 0x1234…abcd, with the full address as the link's tooltip.
+ */
+export function UserLink({ id, name, ens, sample }: { id: string; name: string; ens?: string | null; sample?: boolean }) {
+  const l = mapLabel(name, graphIdOf(id), ens);
+  const cls = l.title ? "mono-addr" : undefined;
+  return sample ? (
+    <span className={cls} title={l.title} aria-label={l.title ? `${l.text} (${l.title})` : undefined}>
+      {l.text}
+    </span>
+  ) : (
+    <a className={cls} href={subjectHref(id)} title={l.title} aria-label={l.title ? `${l.text} (${l.title})` : undefined}>
+      {l.text}
+    </a>
   );
 }
 

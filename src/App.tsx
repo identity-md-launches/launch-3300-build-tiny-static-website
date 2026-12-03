@@ -139,8 +139,9 @@ export function rebuildAsk(prior: Prior, subject: SubjectRef, hasPage: boolean, 
   // A goal takes at most 3,000 characters: Deep lists the known channels that fit DEEP_BUDGET, strong ties first, and
   // counts the rest ("and N more"), like a rebuild does within its own 7,900. Its earlier results are then fitted too.
   const first = !hasPage;
-  const fit = deep ? fitChannels(channels, (list, more) => deepObjective(prior, subject, list, moreChannels + more, { first, leads: [] }).length, DEEP_BUDGET) : { list: channels, more: 0 };
-  const deepFit = deep ? fitDeepPrior(prior, (p) => deepObjective(p, subject, fit.list, moreChannels + fit.more, { first, leads: [] }).length) : { prior, leftOut: 0 };
+  // The finished Deep text is what is fitted: the visitor's links included (revision 46), F1 always kept.
+  const fit = deep ? fitChannels(channels, (list, more) => deepObjective(prior, subject, list, moreChannels + more, { first, leads }).length, DEEP_BUDGET) : { list: channels, more: 0 };
+  const deepFit = deep ? fitDeepPrior(prior, (p) => deepObjective(p, subject, fit.list, moreChannels + fit.more, { first, leads }).length) : { prior, leftOut: 0 };
   const a = askFor(kind, { prior: deepFit.prior, subject, channels: fit.list, moreChannels: moreChannels + fit.more, leads, first }, { title: deep ? `${what} (Deep research)` : what, ...(leads.length ? { hint: LEADS_HINT } : {}) });
   const body = a.body as { objective: string };
   return {
@@ -148,8 +149,18 @@ export function rebuildAsk(prior: Prior, subject: SubjectRef, hasPage: boolean, 
     subject: subject.id,
     rebuild: true,
     ...(deepFit.leftOut ? { deepLeftOut: deepFit.leftOut } : {}),
-    warning: a.warning ?? (fitsObjective(body.objective.length) ? undefined : `The request text is too long: ${body.objective.length.toLocaleString("en-US")} characters, ${(body.objective.length - MAX_OBJECTIVE).toLocaleString("en-US")} over the ${MAX_OBJECTIVE.toLocaleString("en-US")} this site allows a job (IMD refuses more than 8,000).${leads.length ? " " + LEADS_HINT : ""}`),
+    warning: a.warning ?? (deep ? deepBudgetProblem(body.objective.length, leads.length > 0) : undefined) ?? (fitsObjective(body.objective.length) ? undefined : `The request text is too long: ${body.objective.length.toLocaleString("en-US")} characters, ${(body.objective.length - MAX_OBJECTIVE).toLocaleString("en-US")} over the ${MAX_OBJECTIVE.toLocaleString("en-US")} this site allows a job (IMD refuses more than 8,000).${leads.length ? " " + LEADS_HINT : ""}`),
   };
+}
+
+/**
+ * A Deep objective longer than DEEP_BUDGET (2,800) is not offered even when the goal's 3,000 would take it: what the
+ * visitor can do is said after the amount over (shorten the links, or choose Quick). Undefined when it fits.
+ */
+export function deepBudgetProblem(length: number, hasLeads: boolean): string | undefined {
+  if (length <= DEEP_BUDGET) return undefined;
+  const n = (x: number) => x.toLocaleString("en-US");
+  return `The request text is too long: ${n(length)} characters, ${n(length - DEEP_BUDGET)} over the ${n(DEEP_BUDGET)} this site allows a Deep request (IMD refuses more than 3,000). ${hasLeads ? "Remove or shorten links in Research to start from, or choose Quick." : "Choose Quick."}`;
 }
 
 /** Said after a length warning only when the visitor gave links: the one part of the text they can shorten. */
