@@ -3,6 +3,7 @@
  * How it works, Ask the contract and Go deeper. Each block is left out when the page has no data for it, so a page
  * built before the explained / screenshots / ask instructions still shows cleanly.
  */
+import { withAddresses } from "./AddrText";
 import { Fragment, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { fetchShot, type ShotRead } from "./api";
 import { askContract, recordedOf, sameValue, type AskAnswer } from "./ask";
@@ -231,9 +232,9 @@ export function MarkedText({ text, kind }: { text: string; kind: ExplainedKind |
   const tail = cut > 0 ? t.slice(cut) : t;
   return (
     <>
-      {head && formatNumbers(head)}
+      {head && withAddresses(formatNumbers(head))}
       <span className="mark-tail">
-        {formatNumbers(tail)}
+        {withAddresses(formatNumbers(tail))}
         <ExplainedMark kind={kind} />
       </span>
     </>

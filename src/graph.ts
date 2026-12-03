@@ -12,6 +12,8 @@
 export interface Answer {
   text: string;
   lines: string[];
+  /** The same answer in at most six words (rebuild instructions, revision 42), such as "A 2-of-3 wallet". */
+  short?: string;
 }
 export const ANSWER_KEYS = ["what_it_does", "who_controls_it", "built_on"] as const;
 export type AnswerKey = (typeof ANSWER_KEYS)[number];
@@ -122,7 +124,8 @@ export function parseAnswers(v: unknown, lineIds: Set<string>): Answers | null {
     const a = obj(o[k]);
     const text = str(a.text, 600);
     if (!text) continue;
-    out[k] = isNotChecked(text) ? { text: NOT_CHECKED, lines: [] } : { text, lines: ids(a.lines, lineIds) };
+    const short = str(a.short, 80);
+    out[k] = isNotChecked(text) ? { text: NOT_CHECKED, lines: [] } : { text, lines: ids(a.lines, lineIds), ...(short && !isNotChecked(short) ? { short } : {}) };
   }
   return Object.keys(out).length ? out : null;
 }

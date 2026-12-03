@@ -117,51 +117,57 @@ every status a small mark whose words are its tooltip. A section with no data is
 these keys existed still shows cleanly.
 
 **Header, on every page.** The site name, a search field "Search an app, contract, token or address", How it works,
-Contributors, "Add an app" (outlined, opens \`#/add/\`) and Connect (outlined). Below 768 pixels the header takes three
-rows: the name and Connect; the search field at full width; How it works and Contributors beside Add an app. Nothing
-hides behind a menu. Typing shows matches in a dropdown (logo, name, domain); Enter opens the first; with no match a
-domain or address is offered as "Create the page for <text>", which opens Home with the bar filled in.
+Contributors, "Add an app" (outlined, opens \`#/add/\`) and Connect (outlined). On Home the header's search field is
+hidden while the large search box under the heading is on screen and appears once that box has scrolled away; on every
+other page it shows. Below 768 pixels the header takes two rows: the name, a search icon and Connect; then How it works
+and Contributors beside Add an app. The search icon opens the field on its own full-width row. Typing shows matches in
+a dropdown (logo, name, domain); Enter opens the first; with no match a domain or address is offered as "Create the
+page for <text>", which opens Home with the bar filled in.
 
 **Home** (\`#/\`). The heading "See what an onchain app really does before you use it." and under it "What it does, who
 is in charge, and what it stands on, in plain words. Checked against the contracts by IMD, a swarm of AI agents."
-Then the one Look it up bar (its label is for screen readers only; the placeholder carries the same words), which
-searches and adds. Then:
-- **Recently updated**: up to six image cards, the most recently added or rebuilt page first, "New" on a page's first
-  version. A card has the first screenshot at 16 by 10 (the logo on a tinted tile without one), logo, name, category
-  chip, one_line, "In charge:" from answers and the first good_to_know sentence on a tinted strip; a page without
-  answers shows "Needs a rebuild".
+Then the one Look it up bar, which searches and adds. Then, using the whole 1180 pixel column:
+- With twelve apps or fewer, one section, **Apps**. With more than twelve, **Recently updated** comes first: one row of
+  the three most recently added or rebuilt apps, and Apps holds the rest. No app appears twice on Home.
 - **What apps here are built on**: one small card per thing at least two pages point at with built_on or paid_in, with
-  its kind chip and "N apps here". A card filters All apps to those apps.
-- **All apps**: one table, App (logo, name, one_line), In charge, Built on, Used by, with the sort, the category chips
-  and the Saved and Needs a rebuild filters above it, and a **Table | Map** switch (Map opens \`#/map\`). The selected
-  switch is outlined, not filled.
+  its kind chip and "N apps here". A card filters Apps to those apps.
+- **Apps**: the sort, a **Cards | Table | Map** switch (Cards by default, the choice remembered in this browser; Map
+  opens \`#/map\`), the category chips and the Saved and Needs a rebuild filters, then the apps, most recently added or
+  rebuilt first. A card has one fixed 16 by 10 picture box (the first readable screenshot, cropped from the top, or
+  the logo on a tinted tile), logo and name, the category chip with "New" or a quiet "Needs a rebuild" chip beside it,
+  one_line in at most three lines, "In charge:" on one line from the short answer, and the first good_to_know
+  sentence. Every card in a row has the same height. The table shows App, In charge, Built on and Used by.
 
 The three example cards (proof, statement, claim) are on **How it works** (\`#/docs\`), not on Home.
 
-**Overview** (\`#/s/<id>\`). At most 1180 pixels wide: a reading column of at most 760 pixels and, from 1024 pixels, a
-320 pixel side column (under the header on a phone). Top to bottom:
+**Overview** (\`#/s/<id>\`). Up to 1120 of the 1180 pixel column: from 1024 pixels a reading column of up to 760 pixels
+and a 320 pixel side column, 40 apart, with the tab row on the same left and right edges. On a phone the side column
+sits under the header. Top to bottom:
 1. **Header**: 64 pixel logo, name, one_line at 19 pixels, chips for category and chain.
-2. **Side column**: "Open the app" (the one filled button), Save, then In charge, Built on, Its tokens, Used by and
-   Checked ("N lines, M of them proofs"), then "See it on the map" and "Add or fix something" (outlined).
+2. **Side column**, short values only: "Open the app" (the one filled button), Save, then In charge (answers.
+   who_controls_it.short; a page without it shows the first sentence cut at 60 characters with an ellipsis), Built on
+   (the names of what the subject or its contracts point at with built_on, at most three, then "+N"), Its tokens (only
+   things linked with token_of, never a token it is paid in; left out when there is none), Used by and Checked
+   ("N lines, M proofs"), then "See it on the map" and "Add or fix something" (outlined).
 3. **Screenshots**: up to three at 16 by 10 with 14 pixel corners; a click opens the large viewer.
 4. **In plain words**: What you do there, Who is in charge, What it stands on (from answers); a row opens its lines.
 5. **Good to know**: one bordered row per good_to_know entry with a round icon by tone, the sentence, its kind as a
    small mark and "See why". An open row has "Ask the swarm to check", which opens Suggest changes with the sentence
-   filled in. A page without good_to_know builds these rows from its checklist.
-6. **Latest activity**, only with activity: the ten newest uses across the listed chains, read live with \`eth_getLogs\`
-   on public RPCs with no wallet, newest block back in chunks, until ten are found and no chain's next unread block
-   can be newer than the tenth, start_block is reached on the main contract's chain, or 20 requests are made. ENS
-   names where a wallet has one, how long ago, a link to the transaction. An RPC error that no later read resolved says
-   so with "Try again".
-7. **Under the hood**: fold-out rows, closed by default, each with a short summary: Contracts (count), Tokens,
-   Connections (outgoing links and every page that points at this subject or one of its listed contracts), How it
-   works (the summary's first paragraph and the numbered steps), More facts (the other Key facts rows in the one table
-   style, each with its pencil and evidence mark), Ask the contract, The full record (counts and a link to Record).
+   filled in. A page without good_to_know builds these rows from its checklist: the question as a quiet 14 pixel
+   heading, the answer under it, one neutral grey icon, and the green check only for an entry whose tone is good.
+6. **Latest activity**, only with activity: the ten newest uses across every listed chain, read live with
+   \`eth_getLogs\` on public RPCs with no wallet, in at most 20 requests in all (block heights, log reads, block times
+   in one batch per chain and ENS names included). Every chain gets its newest chunk read first; a chain that fails
+   is named and the others still show. A use whose block time cannot be read is kept and shown with its chain and
+   block instead of a time. Every row links to its transaction when the chain's explorer is known.
+7. **Under the hood**: fold-out rows, closed by default. Each row is one button with the title (in the main text
+   colour), a short summary and the chevron at the far right, on one line: Contracts (count), Tokens, Connections, How
+   it works, More facts, Ask the contract, The full record.
 8. **Related** and **About this page**.
 
-Summary, How it works, The basics, Checked against the contracts, At a glance and Go deeper are not separate Overview
-sections any more. The Record tab's On chain facts use the same table in its own sideways-scrolling box, and a test
-or past line shows a small status mark instead of words beside the value.
+Addresses inside any sentence show in monospace at 13 pixels, shortened as 0x1234…abcd, with the full address in a
+tooltip; a shortened address never wraps. The Record tab's tables scroll sideways inside their own box; the page
+never scrolls sideways.
 
 **Map** (\`#/map\`): the link-type filters are 44 pixel outlined controls; a type that is off is struck through.
 
@@ -735,8 +741,8 @@ page built before it has none of them and shows as before, every new section lef
 (\`1:0xabc…\` is \`eip155:1:0xabc…\`). A link whose type is unknown, whose end is neither in \`things\` nor the
 subject, or whose line the page does not have is dropped.
 
-**Home**'s All apps is one table with a **Table | Map** switch. Its rows show In charge and Built on (from
-\`answers\`, cut to one line) and Used by (how many other pages link to it; "Counting…" while other pages are still
+**Home**'s Apps show as Cards or a Table (a **Cards | Table | Map** switch). Rows and cards show In charge and Built
+on (from \`answers\`, the short answer when there is one, else cut to one line) and Used by (how many other pages link to it; "Counting…" while other pages are still
 being read). A page without answers shows "Needs a rebuild".
 
 **Map** (\`#/map\`; \`#/map?focus=<subject id>\` centres one subject; \`#/map?sample\` shows labelled sample data):

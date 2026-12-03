@@ -1771,3 +1771,68 @@ main h1, .home .hero h1, .tab h1 { font-size: 1.875rem; }
 .fact-tbl td { font-size: var(--text-small); }
 .fact-tbl td .pencil { float: inline-end; margin-top: -12px; }
 .fact-tbl tr.fact-details > td, .fact-tbl tr.fact-links > td { min-width: 0; }
+
+/* ==========================================================================
+   Revision 42: the fix pass. The app page uses up to 1120 of the 1180 column: a reading column of up to 760 and a
+   320 side column, 40 apart, with the tab row on the same left and right edges. Home's cards and table use the
+   whole column.
+   ========================================================================== */
+:root { --app-max: 70rem; /* 1120px = 760 + 40 + 320 */ --side-gap: 40px; }
+main > .tabs, .tabs { max-width: var(--app-max); width: 100%; margin-inline: auto; justify-content: flex-start; }
+.ov-page { max-width: var(--app-max); width: 100%; margin-inline: auto; }
+.pp-main { max-width: none; }
+@media (min-width: 64rem) {
+  .pp-grid { grid-template-columns: minmax(0, var(--read-max)) var(--side-w); column-gap: var(--side-gap); justify-content: space-between; }
+}
+
+/* Side column: short values on one line each. */
+.side-row dd { overflow-wrap: normal; }
+
+/* Addresses inside sentences: monospace 13px, short, never wrapped; the full address is the tooltip. */
+.addr-inline { font-family: var(--font-mono); font-size: 13px; white-space: nowrap; overflow-wrap: normal; word-break: keep-all; }
+
+/* Good to know built from the checklist: the question a quiet 14px heading, the answer under it. One grey mark. */
+.good-qa { display: grid; gap: 2px; min-width: 0; }
+.good-q { margin: 0; font-size: var(--text-small); font-weight: 400; line-height: 1.4; color: var(--color-text-secondary); }
+.good-q-row .good-text { padding-top: 0; }
+.tone-neutral { background: var(--gray-100); color: var(--gray-500); }
+
+/* Fold-out rows: title, summary and chevron on one line, vertically centred; the chevron at the far right. */
+.folds .fold > summary.fold-row { display: flex !important; flex-wrap: nowrap; align-items: center; gap: var(--gap-item); width: 100%; min-height: 56px; padding: 8px var(--gap-inside); }
+.fold-row .fold-title { flex: none; color: var(--color-text); font-weight: 600; white-space: nowrap; }
+.fold-row .fold-sum { flex: 1 1 auto; margin-inline-start: auto; text-align: right; }
+.fold-chev { flex: none; width: 8px; height: 8px; margin-inline-start: auto; border-right: 2px solid var(--color-text-secondary); border-bottom: 2px solid var(--color-text-secondary); rotate: 45deg; translate: 0 -2px; transition: rotate 0.15s ease; }
+.fold-sum + .fold-chev { margin-inline-start: 4px; }
+.fold[open] > summary .fold-chev { rotate: -135deg; translate: 0 2px; }
+@media (hover: hover) { .folds .fold > summary.fold-row:hover { background: var(--color-bg-subtle); } }
+@media (prefers-reduced-motion: reduce) { .fold-chev { transition: none; } }
+
+/* Home: one search at a time. While the large box is on screen, the header's field and icon are hidden. */
+.hsearch-hidden { display: none !important; }
+
+/* Home cards: equal heights in a row; one fixed 16 by 10 picture box for a screenshot and a logo tile alike. */
+.rcards { align-items: stretch; }
+.rcard { height: 100%; }
+.rcard-media { position: relative; flex: none; aspect-ratio: 16 / 10; height: auto; min-height: 0; overflow: hidden; }
+.rcard-media img, .rcard-media .rcard-tile { position: absolute; inset: 0; width: 100%; height: 100%; }
+.rcard-media img { object-fit: cover; object-position: top; }
+.rcard-body { flex: 1 1 auto; }
+.rcard-line { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+.rcard-charge { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip-quiet { color: var(--color-text-secondary); border-style: dashed; }
+.rcards-three { grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
+@media (min-width: 64rem) { .rcards-three { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.apps-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--gap-item); }
+
+/* Phone header (below 768px): the name, a search icon and Connect; under them How it works, Contributors and Add an
+   app. The icon opens the field on its own full-width row. */
+@media (max-width: 47.99rem) {
+  .top-row, .top-row:has(.acct-wrap) { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "brand search connect" "field field field" "nav nav add"; row-gap: 4px; }
+  .top-row > .hsearch { grid-area: search; width: auto; }
+  .hsearch-toggle { display: inline-flex !important; }
+  .hsearch-field { display: none !important; }
+  .hsearch.hsearch-open { display: contents; }
+  .hsearch-open .hsearch-toggle { grid-area: search; }
+  .hsearch-open .hsearch-field { display: block !important; grid-area: field; position: relative; inset: auto; padding: 0 0 4px; }
+  .hsearch-open .hsearch-field input { width: 100%; }
+}

@@ -278,7 +278,8 @@ export async function fetchShot(r: TaggedRequest, c: Completion, jobIdHint: stri
 /** A named result file's bytes, checked against its listed SHA-256; null when the job lists no such file. */
 async function fetchResultPng(r: TaggedRequest, c: Completion, jobIdHint: string | null, name: string, what: string, maxBytes: number): Promise<{ bytes: Uint8Array; hash: string } | null> {
   const { files } = await jobResult(r, c, jobIdHint);
-  const file = files.find((f) => f.name === name);
+  // A goal's files carry a path, not a name: artifacts/shot-1.png is shot-1 (revision 42). Its listed hash is checked.
+  const file = files.find((f) => f.name === name) ?? files.find((f) => new RegExp(`(^|/)${name}\\.png$`).test((f as GoalFile).path ?? "") && !/\/items\//.test((f as GoalFile).path ?? ""));
   if (!file) return null;
   if (!/^[0-9a-f]{64}$/.test(file.hash)) throw new Error(`The ${what}'s listed hash is not 64 hex characters`);
   const res = await fetch(`${API}/artifacts/${file.hash}`);

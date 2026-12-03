@@ -18,7 +18,7 @@ import { HOME_HEADING, HOME_SUBTITLE } from "./config";
 import { CardRowsContext } from "./HomeViews";
 import { graphPages } from "./model";
 import { buildsOn } from "./graph";
-import { AppRow, BuiltOnCards, categoryCounts, liveCategory, recentOf, RecentCard, sharedThings, TableMapSwitch, useHashLogos, type SharedThing } from "./HomeViews";
+import { AppRow, AppsSwitch, BuiltOnCards, categoryCounts, homeSections, liveCategory, RecentCard, sharedThings, useHashLogos, useHomeView, type SharedThing } from "./HomeViews";
 import type { Category } from "./page";
 import { CATEGORY_WORDS } from "./Overview";
 import { LEADS_MAX, planLeads } from "./bodies";
@@ -526,10 +526,14 @@ export function Home({ items, error, loading, retrying, cached, digests, logos, 
     return { counts: new Map(all.map((s) => [s.id, buildsOn(s.id, pages).length] as const)), counting: busy || (reading?.size ?? 0) > 0 };
   }, [all, busy, reading]);
   const shown = sortProjects(filtered, sort, facts);
-  const recent = useMemo(() => recentOf(all), [all]);
+  // Twelve apps or fewer: one Apps section. More: Recently updated (three cards) above it; no app appears twice.
+  const sections = useMemo(() => homeSections(all), [all]);
+  const recent = sections.recent;
+  const recentIds = new Set(recent.map((s) => s.id));
+  const [homeView, setHomeView] = useHomeView();
   const shared = useMemo(() => sharedThings(all), [all]);
   const [builtOn, setBuiltOn] = useState<SharedThing | null>(null);
-  const shownBuilt = builtOn ? shown.filter((s) => builtOn.pages.includes(s.id)) : shown;
+  const shownBuilt = (builtOn ? shown.filter((s) => builtOn.pages.includes(s.id)) : shown).filter((s) => !recentIds.has(s.id));
   // Reads still under way can add a contract to the list or mark a page out of date.
   const pendingReads = !!busy;
   /** Rows drawn from the scan alone. */
@@ -713,7 +717,7 @@ export function Home({ items, error, loading, retrying, cached, digests, logos, 
       {items !== null && recent.length > 0 && (
         <section className="home-sec" aria-labelledby="recent-title">
           <h2 id="recent-title">Recently updated</h2>
-          <ul className="rcards">
+          <ul className="rcards rcards-three">
             {recent.map((s) => (
               <RecentCard key={s.id} s={s} items={items} />
             ))}
@@ -723,7 +727,7 @@ export function Home({ items, error, loading, retrying, cached, digests, logos, 
       <BuiltOnCards things={shared} picked={builtOn?.id ?? null} pick={(t) => { setBuiltOn(t); setLimit(PAGE_ROWS); if (t) document.getElementById("apps-title")?.scrollIntoView({ block: "start" }); }} />
 
       <div className="home-list home-sec">
-        <h2 className="list-title" id="apps-title">All apps</h2>
+        <h2 className="list-title" id="apps-title">Apps</h2>
         {items !== null && all.length > 0 && <p className="totals-line num quiet small" aria-live="polite">{countsReady ? <TotalsLine text={totalsText(all)} /> : someCounts ? <TotalsLine text={`About ${totalsText(all)}`} /> : `${plural(all.length, "project")}.`}</p>}
         {error && items !== null && (
           <p className="error">
@@ -736,9 +740,9 @@ export function Home({ items, error, loading, retrying, cached, digests, logos, 
         ) : all.length ? (
           <>
             {cached && loading && <p className="small" role="status">Shown from this browser. Reading newer blocks…</p>}
-            <div className="list-bar">
-              <TableMapSwitch />
+            <div className="list-bar apps-bar">
               <ListSort sort={sort} setSort={setSort} />
+              <AppsSwitch view={homeView} set={setHomeView} />
             </div>
             <FilterChips rows={filteredAll} all={all.length} needs={needs} saved={savedRows} view={view} set={(v) => { setView(v); setLimit(PAGE_ROWS); }} cat={liveCat} setCat={(c) => { setCat(c); setLimit(PAGE_ROWS); }} checking={pendingReads} />
             {builtOn && (
@@ -752,6 +756,13 @@ export function Home({ items, error, loading, retrying, cached, digests, logos, 
             {shownBuilt.length ? (
               <>
                 <p className="small list-note" aria-live="polite">{onlyStale && pendingReads ? "Checking which pages need a rebuild…" : listNote(shownBuilt.length, all.length, q.trim(), onlyStale)}</p>
+                {homeView === "cards" ? (
+                  <ul className="rcards">
+                    {shownBuilt.slice(0, limit).map((s) => (
+                      <RecentCard key={s.id} s={s} items={items} />
+                    ))}
+                  </ul>
+                ) : (
                 <div className="table-box">
                   <table className="tbl apps-tbl">
                     <thead>
@@ -769,6 +780,7 @@ export function Home({ items, error, loading, retrying, cached, digests, logos, 
                     </tbody>
                   </table>
                 </div>
+                )}
                 {shownBuilt.length > limit && (
                   <p className="show-more">
                     <button type="button" className="btn" onClick={() => setLimit((n) => n + PAGE_ROWS)}>

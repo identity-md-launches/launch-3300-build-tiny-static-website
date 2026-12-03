@@ -18,6 +18,7 @@ import { subjectHref } from "./route";
 import { SaveStar } from "./saved";
 import { isPageJob, type Activity } from "./useActivity";
 import { ACTIONS } from "./config";
+import { cutShort } from "./product";
 
 export type HomeView = "cards" | "list";
 const VIEW_KEY = "swarmpedia.homeView";
@@ -117,19 +118,31 @@ export function useHashLogos(items: unknown[] | null, digests: Map<string, Diges
   return got;
 }
 
-/** The card's screenshot: read from the page request's result (checked and cached by fetchShot) once the card shows. */
+/**
+ * The card's screenshot: read from the page request's result (checked and cached by fetchShot) once the card shows.
+ * Every usable slot is tried in order, so a card shows a screenshot whenever the page has one that reads.
+ */
 function useCardShot(s: SubjectSummary, items: Activity[] | null): string | null {
   const [url, setUrl] = useState<{ key: string; url: string | null }>({ key: "", url: null });
-  const key = s.shot ? `${s.shot.req}:${s.shot.slot}` : "";
+  const slots = s.shot ? (s.shot.slots?.length ? s.shot.slots : [s.shot.slot]) : [];
+  const key = s.shot ? `${s.shot.req}:${slots.join(",")}` : "";
   const a = key ? items?.find((x) => x.req.requestId === s.shot!.req) : undefined;
   const ready = !!a?.completion;
   useEffect(() => {
     if (!key || !a?.completion) return;
     let live = true;
-    fetchShot(a.req, a.completion, a.via?.jobId ?? a.jobId ?? null, s.shot!.slot).then(
-      (r) => live && setUrl({ key, url: r.url }),
-      () => live && setUrl({ key, url: null }),
-    );
+    const jobId = a.via?.jobId ?? a.jobId ?? null;
+    (async () => {
+      for (const slot of slots) {
+        try {
+          const r = await fetchShot(a.req, a.completion!, jobId, slot);
+          if (r.url) return r.url;
+        } catch {
+          /* the next slot */
+        }
+      }
+      return null;
+    })().then((u) => live && setUrl({ key, url: u }));
     return () => {
       live = false;
     };
@@ -228,6 +241,19 @@ export function versionsOf(id: string, items: Activity[] | null): number {
   return (items ?? []).filter((a) => a.req.subject === id && a.state === "completed" && (isPageJob(a.req) || (a.req.action === ACTIONS.research && a.req.kind === "rebuild"))).length;
 }
 
+/** Above this many apps, Home shows Recently updated (one row of three) above Apps (revision 42). */
+export const FEW_APPS = 12;
+/**
+ * Home's sections. Twelve apps or fewer: no Recently updated, one Apps section. More: Recently updated holds the
+ * three newest and Apps the rest, so no app appears twice. Pure, for tests.
+ */
+export function homeSections(rows: SubjectSummary[]): { recent: SubjectSummary[]; apps: SubjectSummary[] } {
+  if (rows.length <= FEW_APPS) return { recent: [], apps: rows };
+  const recent = recentOf(rows, 3);
+  const ids = new Set(recent.map((s) => s.id));
+  return { recent, apps: rows.filter((s) => !ids.has(s.id)) };
+}
+
 /** Recently updated: pages with a page, the most recently added or rebuilt first, at most six. Pure, for tests. */
 export const recentOf = (rows: SubjectSummary[], n = 6): SubjectSummary[] => rows.filter((s) => s.hasPage).sort((a, b) => (b.built ?? b.changed ?? 0) - (a.built ?? a.changed ?? 0) || a.id.localeCompare(b.id)).slice(0, n);
 
@@ -254,16 +280,19 @@ export function RecentCard({ s, items }: { s: SubjectSummary; items: Activity[] 
           <a className="rcard-name" href={href}>
             {s.name}
           </a>
-          <CategoryChip category={s.category} />
-          {isNew && <span className="chip chip-new">New</span>}
         </div>
-        <p className="rcard-line">{lineOf(s)}</p>
-        {charge ? (
-          <p className="rcard-charge">
-            <span className="quiet">In charge:</span> {charge}
+        {(s.category || isNew || !charge) && (
+          <p className="chips rcard-chips">
+            <CategoryChip category={s.category} />
+            {isNew && <span className="chip chip-new">New</span>}
+            {!charge && <span className="chip chip-quiet">Needs a rebuild</span>}
           </p>
-        ) : (
-          <p className="rcard-charge quiet">Needs a rebuild</p>
+        )}
+        <p className="rcard-line">{lineOf(s)}</p>
+        {charge && (
+          <p className="rcard-charge" title={charge}>
+            <span className="quiet">In charge:</span> {cutShort(charge)}
+          </p>
         )}
         {s.glance?.good && <p className="rcard-good">{s.glance.good}</p>}
       </div>
@@ -314,6 +343,23 @@ export function BuiltOnCards({ things, picked, pick }: { things: SharedThing[]; 
   );
 }
 
+/** Cards | Table | Map (revision 42): Cards is the default; Map opens #/map. */
+export function AppsSwitch({ view, set }: { view: HomeView; set: (v: HomeView) => void }) {
+  return (
+    <div className="view-switch" role="group" aria-label="Show as">
+      <button type="button" aria-pressed={view === "cards"} onClick={() => set("cards")}>
+        Cards
+      </button>
+      <button type="button" aria-pressed={view === "list"} onClick={() => set("list")}>
+        Table
+      </button>
+      <a className="view-map" href="#/map">
+        Map
+      </a>
+    </div>
+  );
+}
+
 /** Table | Map: Map opens #/map. */
 export function TableMapSwitch() {
   return (
@@ -347,7 +393,7 @@ export function AppRow({ s, used }: { s: SubjectSummary; used: number | null }) 
           <span className="app-line">{lineOf(s)}</span>
         </span>
       </td>
-      <td className={charge ? "" : "quiet"}>{charge ?? (s.hasPage ? "Needs a rebuild" : "")}</td>
+      <td className={charge ? "" : "quiet"} title={charge}>{charge ? cutShort(charge) : s.hasPage ? "Needs a rebuild" : ""}</td>
       <td className={built ? "" : "quiet"}>{built ?? ""}</td>
       <td className="num">{s.hasPage ? (used === null ? "…" : used.toLocaleString("en-US")) : ""}</td>
     </tr>

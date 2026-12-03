@@ -690,6 +690,8 @@ export interface Digest {
 export interface CardShot {
   req: string;
   slot: number;
+  /** Every listed slot the job declared, in order: a card tries the next when one cannot be read (revision 42). */
+  slots?: number[];
 }
 /** Home's three card rows from page.answers: who controls it and what it is built on, as written ("Not checked yet." kept). */
 export interface Glance {
@@ -718,16 +720,17 @@ export function graphOf(page: Page): DigestGraph | undefined {
 export function cardOf(page: Page | null | undefined, latest: Pick<Activity, "req"> | undefined): Pick<SubjectSummary, "category" | "app" | "shot" | "glance" | "graph" | "tokens"> {
   if (!page) return {};
   const names = latest ? resultNamesOf(latest.req.kind) : [];
-  const first = page.screenshots?.find((s) => names.includes(`shot-${s.slot}`));
+  const usable = (page.screenshots ?? []).filter((s) => names.includes(`shot-${s.slot}`));
+  const first = usable[0];
   const a = page.answers;
   const good = page.goodToKnow?.[0]?.text;
-  const glance: Glance | undefined = a || good ? { ...(a?.who_controls_it ? { controlled: a.who_controls_it.text } : {}), ...(a?.built_on ? { builtOn: a.built_on.text } : {}), ...(good ? { good } : {}) } : undefined;
+  const glance: Glance | undefined = a || good ? { ...(a?.who_controls_it ? { controlled: a.who_controls_it.short || a.who_controls_it.text } : {}), ...(a?.built_on ? { builtOn: a.built_on.short || a.built_on.text } : {}), ...(good ? { good } : {}) } : undefined;
   const graph = graphOf(page);
   const tokens = tokenNamesOf(page);
   return {
     ...(page.category ? { category: page.category } : {}),
     ...(page.app ? { app: page.app } : {}),
-    ...(first && latest ? { shot: { req: latest.req.requestId, slot: first.slot } } : {}),
+    ...(first && latest ? { shot: { req: latest.req.requestId, slot: first.slot, ...(usable.length > 1 ? { slots: usable.map((s) => s.slot) } : {}) } } : {}),
     ...(glance ? { glance } : {}),
     ...(graph ? { graph } : {}),
     ...(tokens.length ? { tokens } : {}),

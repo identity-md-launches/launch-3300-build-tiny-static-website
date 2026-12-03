@@ -6,7 +6,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { fetchShot } from "./api";
 import { Connections } from "./Explorer";
-import { ANSWER_KEYS, connectionRows, contractId, isNotChecked, LINK_WORDS, usedByLinks, type GraphPage } from "./graph";
+import { ANSWER_KEYS, connectionRows, contractId, isNotChecked, LINK_WORDS, ownIds, pageOfId, usedByLinks, type GraphPage } from "./graph";
+import { AddrText } from "./AddrText";
 import { entryLiveness, statusOfContract, tokenLabel, tokensOfRow, type KeyRow, type TokenItem } from "./keyfacts";
 import type { Liveness } from "./liveness";
 import { paragraphsOf } from "./page";
@@ -14,7 +15,7 @@ import { SubjectLogo } from "./Logo";
 import type { RecordModel } from "./model";
 import { Gallery, listedShots, CategoryChip, MarkedText, ExplainedMark, chainNameOf, AskTheContract } from "./Overview";
 import type { ExplainedKind, Line, Page } from "./page";
-import { addressesIn, agoText, fillText, goodFromChecklist, scanActivity, shortAddress, txUrl, type ActivityRow, type GoodToKnow, type Tone } from "./product";
+import { ACTIVITY_MAX_REQUESTS, addressesIn, agoText, fillText, goodFromChecklist, scanActivity, shortAddress, shortAnswer, txUrl, type ActivityRow, type GoodToKnow, type Tone } from "./product";
 import { CopyIcon, tokenChains, useKeyFacts } from "./Record";
 import { subjectHref, to } from "./route";
 import { SaveStar, toggleSaved, useSaved } from "./saved";
@@ -170,7 +171,7 @@ export function PlainWords({ page, openLines }: { page: Page; openLines: (ids: s
               </span>
               <span className="plain-text">
                 <span className="plain-q">{PLAIN_TITLES[k]}</span>
-                <span className={`plain-a${isNotChecked(text) ? " muted" : ""}`}>{text}</span>
+                <span className={`plain-a${isNotChecked(text) ? " muted" : ""}`}><AddrText text={text} /></span>
               </span>
             </>
           );
@@ -208,9 +209,21 @@ export function ToneIcon({ tone }: { tone: Tone }) {
 /** The rows shown: the page's good_to_know, else rows built from its checklist. Pure, for tests. */
 export const goodRowsOf = (page: Page): GoodToKnow[] => (page.goodToKnow?.length ? page.goodToKnow : goodFromChecklist(page.checklist));
 
+/** One neutral grey mark for checklist rows that do not protect the user. */
+function NeutralIcon() {
+  return (
+    <span className="tone-icon tone-neutral" aria-hidden="true">
+      <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+        <path d="M10 9v5M10 6v.5" />
+      </svg>
+    </span>
+  );
+}
+
 export function GoodToKnowSection({ m, page, openLines }: { m: RecordModel; page: Page; openLines: (ids: string[]) => void }) {
   const s = useSuggest();
   const rows = goodRowsOf(page);
+  const fromChecklist = !page.goodToKnow?.length;
   if (!rows.length) return null;
   return (
     <section className="pp-sec" aria-labelledby="good-title">
@@ -219,11 +232,20 @@ export function GoodToKnowSection({ m, page, openLines }: { m: RecordModel; page
         {rows.map((r, i) => {
           const refs = linesOf(m, r.lines);
           return (
-            <li key={i} className={`good-row tone-row-${r.tone}`}>
-              <ToneIcon tone={r.tone} />
-              <p className="good-text">
-                <MarkedText text={r.text} kind={r.tone === "open" ? undefined : weakestKind(refs)} />
-              </p>
+            <li key={i} className={`good-row tone-row-${r.tone}${fromChecklist && r.q ? " good-q-row" : ""}`}>
+              {fromChecklist && r.tone !== "good" ? <NeutralIcon /> : <ToneIcon tone={r.tone} />}
+              {fromChecklist && r.q ? (
+                <div className="good-qa">
+                  <h3 className="good-q">{r.q}</h3>
+                  <p className="good-text">
+                    <MarkedText text={r.a ?? r.text} kind={r.tone === "open" ? undefined : weakestKind(refs)} />
+                  </p>
+                </div>
+              ) : (
+                <p className="good-text">
+                  <MarkedText text={r.text} kind={r.tone === "open" ? undefined : weakestKind(refs)} />
+                </p>
+              )}
               <div className="good-act">
                 {r.tone === "open" ? (
                   <button type="button" className="btn btn-small" onClick={() => startCheck(s, r.text, subjectHref(m.subject.id, "suggest-changes"))}>
@@ -245,7 +267,7 @@ export function GoodToKnowSection({ m, page, openLines }: { m: RecordModel; page
 
 /* ---------- 11a. Latest activity ---------- */
 
-type ActState = { st: "reading" } | { st: "error"; why: string } | { st: "done"; rows: ActivityRow[]; names: Map<string, string>; reachedStart: boolean; error: string | null };
+type ActState = { st: "reading" } | { st: "error"; why: string } | { st: "done"; rows: ActivityRow[]; names: Map<string, string>; reachedStart: boolean; error: string | null; failed: { chainId: number; error: string | null }[] };
 
 export function LatestActivity({ page }: { page: Page }) {
   const entries = page.activity ?? [];
@@ -261,8 +283,9 @@ export function LatestActivity({ page }: { page: Page }) {
       const r = await scanActivity(entries, page.startBlock ?? null, undefined, main ? chainIdOf(main.chain) : null);
       const rows = r.rows;
       const names = new Map<string, string>();
+      // ENS names use what is left of the 20 requests: never more than 20 in all.
       await Promise.all(
-        addressesIn(rows).map(async (a) => {
+        addressesIn(rows).slice(0, Math.max(0, ACTIVITY_MAX_REQUESTS - r.requests)).map(async (a) => {
           try {
             const n = await publicClient.getEnsName({ address: a as `0x${string}` });
             if (n) names.set(a, n);
@@ -271,7 +294,7 @@ export function LatestActivity({ page }: { page: Page }) {
           }
         }),
       );
-      if (live) setState({ st: "done", rows, names, reachedStart: r.reachedStart, error: r.error });
+      if (live) setState({ st: "done", rows, names, reachedStart: r.reachedStart, error: r.error, failed: r.chains.filter((c) => c.error) });
     })().catch((e: unknown) => live && setState({ st: "error", why: e instanceof Error ? e.message : String(e) }));
     return () => {
       live = false;
@@ -300,9 +323,9 @@ export function LatestActivity({ page }: { page: Page }) {
               const u = txUrl(r.chainId, r.tx);
               return (
                 <li key={r.key} className="act-row">
-                  <span className="act-text">{fillText(r.entry.text, r.args, state.names)}</span>
+                  <span className="act-text"><AddrText text={fillText(r.entry.text, r.args, state.names)} /></span>
                   <span className="act-meta">
-                    {agoText(r.time) || `block ${r.block.toLocaleString("en-US")}`}
+                    {r.time ? agoText(r.time) : `${chainNameOf(r.chainId)}, block ${r.block.toLocaleString("en-US")}`}
                     {u && (
                       <>
                         {" · "}
@@ -319,7 +342,7 @@ export function LatestActivity({ page }: { page: Page }) {
         )}
         {state.st === "done" && state.rows.length > 0 && state.error && (
           <p className="error">
-            Some of the newest blocks could not be read: {state.error}.{" "}
+            Some of the newest blocks could not be read{state.failed.length ? ` on ${state.failed.map((c) => chainNameOf(c.chainId)).join(", ")}` : ""}: {state.error}.{" "}
             <button type="button" className="btn btn-small" onClick={() => setRound((n) => n + 1)}>
               Try again
             </button>
@@ -336,10 +359,10 @@ export function LatestActivity({ page }: { page: Page }) {
 function Fold({ title, summary, children }: { title: string; summary?: string; children: ReactNode }) {
   return (
     <details className="fold">
-      <summary>
-        <span className="chev" aria-hidden="true" />
+      <summary className="fold-row">
         <span className="fold-title">{title}</span>
         {summary && <span className="fold-sum">{summary}</span>}
+        <span className="fold-chev" aria-hidden="true" />
       </summary>
       <div className="fold-body">{children}</div>
     </details>
@@ -469,8 +492,8 @@ export function UnderTheHood({ m, page, me, graph, openLines, moreFacts, summary
                         <AddrCell address={r.address} />
                         {r.chain && <span className="quiet small cell-sub">{r.chain}</span>}
                       </td>
-                      <td>{r.what}</td>
-                      <td className={isNotChecked(r.who) ? "quiet" : ""}>{r.who}</td>
+                      <td><AddrText text={r.what} /></td>
+                      <td className={isNotChecked(r.who) ? "quiet" : ""}><AddrText text={r.who} /></td>
                     </tr>
                   ))}
                 </tbody>
@@ -511,8 +534,8 @@ export function UnderTheHood({ m, page, me, graph, openLines, moreFacts, summary
                           <span className="quiet">Not listed</span>
                         )}
                       </td>
-                      <td>{t.what}</td>
-                      <td className={isNotChecked(t.more) ? "quiet" : ""}>{t.more}</td>
+                      <td><AddrText text={t.what} /></td>
+                      <td className={isNotChecked(t.more) ? "quiet" : ""}><AddrText text={t.more} /></td>
                     </tr>
                   ))}
                 </tbody>
@@ -557,18 +580,48 @@ export function UnderTheHood({ m, page, me, graph, openLines, moreFacts, summary
 
 /* ---------- 13. Side column ---------- */
 
+/** Built on, for the side column: the names of what the subject or its contracts point at with built_on. Pure. */
+export function builtOnNames(me: Pick<GraphPage, "id" | "links" | "contracts" | "things">, graph: Pick<GraphPage, "id" | "name" | "links" | "contracts">[] = []): string[] {
+  const own = ownIds(me);
+  const out: string[] = [];
+  for (const l of me.links) {
+    if (l.type !== "built_on" || !own.has(l.from) || own.has(l.to)) continue;
+    const name = me.things.find((t) => t.id === l.to)?.name || pageOfId(l.to, graph as GraphPage[])?.name || shortAddress(l.to.split(":").pop() ?? l.to);
+    if (!out.includes(name)) out.push(name);
+  }
+  return out;
+}
+/** Its tokens: only things tied to the subject with token_of; a token it is paid in is not its token. Pure. */
+export function ownTokenNames(me: Pick<GraphPage, "id" | "links" | "contracts" | "things">): string[] {
+  const own = new Set([graphSelf(me.id), ...me.contracts]);
+  const paid = new Set(me.links.filter((l) => l.type === "paid_in").map((l) => l.to));
+  const out: string[] = [];
+  for (const l of me.links) {
+    if (l.type !== "token_of") continue;
+    const tok = own.has(l.to) ? l.from : own.has(l.from) ? l.to : null;
+    if (!tok || paid.has(tok)) continue;
+    const name = me.things.find((t) => t.id === tok)?.name || shortAddress(tok.split(":").pop() ?? tok);
+    if (!out.includes(name)) out.push(name);
+  }
+  return out;
+}
+const graphSelf = (id: string) => [...ownIds({ id, links: [], contracts: [] })][0]!;
+/** At most three names, then "+N". */
+export const upToThree = (names: string[]) => (names.length > 3 ? `${names.slice(0, 3).join(", ")} +${names.length - 3}` : names.join(", "));
+
 export function SideColumn({ m, page, name, me, graph }: { m: RecordModel; page: Page; name: string; me: GraphPage | null; graph: GraphPage[] }) {
   const saved = useSaved().includes(m.subject.id);
   const all = m.sections.flatMap((x) => x.rows.map((r) => r.line));
   const proofs = all.filter((l) => l.kind === "proof").length;
-  const kf = useKeyFacts(m);
-  const tokens = tokenRows(page, kf.rows.find((r) => TOKENS_LABEL.test(r.label.trim()))).map((t) => t.name);
-  const tokenWords = tokens.join(", ");
   const users = me ? usedByLinks(me.id, graph).map((u) => u.page) : [];
-  const rows: { k: string; v: ReactNode; quiet?: boolean }[] = [
-    { k: "In charge", v: page.answers?.who_controls_it?.text ?? "Not checked yet.", quiet: !page.answers?.who_controls_it || isNotChecked(page.answers.who_controls_it.text) },
-    { k: "Built on", v: page.answers?.built_on?.text ?? "Not checked yet.", quiet: !page.answers?.built_on || isNotChecked(page.answers.built_on.text) },
-    { k: "Its tokens", v: tokenWords || "None listed", quiet: !tokenWords },
+  const who = page.answers?.who_controls_it;
+  const charge = who && !isNotChecked(who.text) ? shortAnswer(who) : "";
+  const built = me ? builtOnNames(me, graph) : [];
+  const tokens = me ? ownTokenNames(me) : [];
+  const rows: { k: string; v: ReactNode; quiet?: boolean; tip?: string }[] = [
+    { k: "In charge", v: charge ? <AddrText text={charge} /> : "Not checked yet", quiet: !charge, ...(charge && who && charge !== who.text ? { tip: who.text } : {}) },
+    { k: "Built on", v: built.length ? upToThree(built) : "Not checked yet", quiet: !built.length },
+    ...(tokens.length ? [{ k: "Its tokens", v: upToThree(tokens) }] : []),
     {
       k: "Used by",
       v: users.length ? (
@@ -579,14 +632,14 @@ export function SideColumn({ m, page, name, me, graph }: { m: RecordModel; page:
               <a href={subjectHref(u.id)}>{u.name}</a>
             </span>
           ))}
-          {users.length > 3 ? ` and ${users.length - 3} more` : ""}
+          {users.length > 3 ? ` +${users.length - 3}` : ""}
         </>
       ) : (
-        "No other page here yet"
+        "No page here yet"
       ),
       quiet: !users.length,
     },
-    { k: "Checked", v: `${plural(all.length, "line")}, ${proofs.toLocaleString("en-US")} of them ${proofs === 1 ? "a proof" : "proofs"}` },
+    { k: "Checked", v: `${plural(all.length, "line")}, ${proofs.toLocaleString("en-US")} ${proofs === 1 ? "proof" : "proofs"}` },
   ];
   return (
     <aside className="pp-side" aria-label={`${name} at a glance`}>
@@ -606,7 +659,7 @@ export function SideColumn({ m, page, name, me, graph }: { m: RecordModel; page:
           {rows.map((r) => (
             <div key={r.k} className="side-row">
               <dt>{r.k}</dt>
-              <dd className={r.quiet ? "quiet" : ""}>{r.v}</dd>
+              <dd className={r.quiet ? "quiet" : ""} title={r.tip}>{r.v}</dd>
             </div>
           ))}
         </dl>

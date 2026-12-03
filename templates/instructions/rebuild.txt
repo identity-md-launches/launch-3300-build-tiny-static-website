@@ -42,7 +42,7 @@ Write ask: up to 3 entries, each with a question of at most 10 plain words about
 
 For a patch with kind explained, use the explained sentence with that exact text as its target. Apply the new text and supporting line ids to that sentence, unless newer evidence says otherwise.
 
-Write answers with three keys: what_it_does, who_controls_it, built_on. Each is one or two plain sentences a newcomer can follow, with lines: the ids of the lines it rests on. who_controls_it says who can change the contracts and how: a wallet, a vote, or nobody. Rest it on proofs where the record has them. When the record cannot say, the text is 'Not checked yet.' and lines is empty.
+Write answers with three keys: what_it_does, who_controls_it, built_on. Each is one or two plain sentences a newcomer can follow, with lines: the ids of the lines it rests on. who_controls_it says who can change the contracts and how: a wallet, a vote, or nobody. Rest it on proofs where the record has them. When the record cannot say, the text is 'Not checked yet.' and lines is empty. Each of the three answers also has short: the same answer in at most six words, such as 'A 2-of-3 wallet', 'Nobody' or 'Ethereum and IMD'.
 
 Write checklist with exactly these five questions in this order, each with q, a and lines: Can someone change the rules? Can more tokens or NFTs be created? Can it be paused, or can funds be frozen? Who deployed it? Does it do what its own site says? An answer the record cannot support is 'Not checked yet.'
 

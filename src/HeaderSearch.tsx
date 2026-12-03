@@ -153,9 +153,10 @@ export function HeaderSearch({ entries, home }: { entries: SearchEntry[]; home: 
     input.current?.blur();
   };
 
-  void bigBoxShown;
+  // One search at a time on Home: hidden while the large box is on screen, shown once it has scrolled away.
+  const hidden = home && bigBoxShown;
   return (
-    <div className={`hsearch${expanded ? " hsearch-open" : ""}`} ref={wrap} role="search">
+    <div className={`hsearch${expanded ? " hsearch-open" : ""}${hidden ? " hsearch-hidden" : ""}`} ref={wrap} role="search" aria-hidden={hidden || undefined}>
       <button
         type="button"
         className="hsearch-toggle"

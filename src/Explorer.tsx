@@ -217,9 +217,9 @@ export function MapView({ pages: live, focus, sample, loading = false }: { pages
           Reading the record: {withLinks.length} {withLinks.length === 1 ? "page" : "pages"} with connections so far.
         </p>
       )}
-      {withLinks.length < 2 ? (
+      {withLinks.length < 1 ? (
         <p className="small">
-          {withLinks.length === 0 ? "No page has connections yet." : "Only one page has connections yet."} The map needs at least two. Pages get connections when they are rebuilt.{" "}
+          No page has connections yet. Pages get connections when they are rebuilt.{" "}
           <a href="#/map?sample">See the map with sample data</a>.
         </p>
       ) : (

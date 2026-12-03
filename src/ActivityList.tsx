@@ -18,7 +18,8 @@ import { Fragment, useState } from "react";
 
 function what(a: Activity) {
   // A panel request is named by its question type, never by a record kind (Proof, Statement, Claim).
-  if (isDeepGoal(a.req)) return "Deep research";
+  // A goal is always Deep research, never a panel question, whatever its tag kind.
+  if (isDeepGoal(a.req) || a.req.action === ACTIONS.goal) return "Deep research";
   if (a.req.action !== ACTIONS.research) return `Question · ${TEMPLATE_TITLES[a.req.template as Template] ?? "Panel answer"}`;
   if (isSourceJob(a.req)) return "Sources";
   if (isEditJob(a.req)) return "Edit";
