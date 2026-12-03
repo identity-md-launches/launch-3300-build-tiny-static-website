@@ -23,8 +23,8 @@ describe("revision 39: instructions", () => {
     expect(manifest.rebuild.file).toBe("rebuild-56dbc22743c3.txt"); // revision 43
   });
   it("Home and header wording", () => {
-    expect(HOME_HEADING).toBe("See what an onchain app really does before you use it.");
-    expect(HOME_SUBTITLE).toBe("What it does, who is in charge, and what it stands on, in plain words.");
+    expect(HOME_HEADING).toBe("Discover onchain apps and understand how they work.");
+    expect(HOME_SUBTITLE).toBe("What each app does, who is in charge and what it is built on, in plain words.");
     expect(HEADER_PLACEHOLDER).toBe("Search an app, contract, token or address");
   });
 });

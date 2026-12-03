@@ -11,7 +11,10 @@ import {
   NOT_CHECKED,
   SAMPLE_PAGES,
   connectionRows,
+  DEPLOY_TYPES,
+  deployersOf,
   isNotChecked,
+  nameOf,
   layoutMap,
   oneLine,
   pageOfId,
@@ -26,6 +29,8 @@ import {
 import type { Page } from "./page";
 import { subjectHref } from "./route";
 import { startCheck, useSuggest } from "./Suggest";
+import { AddrText, shortAddr } from "./AddrText";
+import { publicClient } from "./reads";
 
 /** "L14" → "line 14"; any other id as written. */
 export const lineWord = (id: string) => (/^L\d+$/i.test(id) ? `line ${id.slice(1)}` : `line ${id}`);
@@ -184,7 +189,65 @@ export function CardRows({ glance, used }: { glance: { controlled?: string; buil
 
 /* ---------- Map ---------- */
 
-const KIND_WORDS: Record<MapBox["kind"], string> = { app: "App", contract: "Contract", token: "Token", wallet: "Wallet", chain: "Chain", subject: "App", unknown: "" };
+const KIND_WORDS: Record<MapBox["kind"], string> = { app: "App", contract: "Contract", token: "Token", wallet: "Wallet", chain: "Chain", subject: "App", unknown: "", nobody: "" };
+
+/** The 0x address of an onchain graph id (eip155:<chain>:0x…), else null. */
+export const addressOfId = (id: string): string | null => /^eip155:\d+:(0x[0-9a-f]{40})$/.exec(id)?.[1] ?? null;
+const ADDR_ANY = /0x[0-9a-fA-F]{40}(?![0-9a-fA-F])/g;
+/**
+ * The address rule on the map (revision 45): a box's name is its ENS name when it has one; else any 0x address in it
+ * is shortened to 0x1234…abcd. `title` is the full address, for the tooltip. Pure, for tests.
+ */
+export function mapLabel(name: string, id: string, ens?: string | null): { text: string; title?: string } {
+  const addr = addressOfId(id);
+  if (addr && ens) return { text: ens, title: addr };
+  const text = name.replace(ADDR_ANY, (a) => shortAddr(a));
+  const inName = name.match(ADDR_ANY)?.[0];
+  return { text, ...(addr || inName ? { title: addr ?? inName } : {}) };
+}
+
+/** Primary ENS names of the map's addresses, read once each (at most 40 per visit); sample data reads none. */
+const ensCache = new Map<string, string | null>();
+function useEnsNames(ids: string[], skip: boolean): Map<string, string | null> {
+  const key = [...new Set(ids.map(addressOfId).filter((a): a is string => !!a))].slice(0, 40).join(",");
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (skip || !key) return;
+    let live = true;
+    const todo = key.split(",").filter((a) => !ensCache.has(a));
+    void Promise.all(
+      todo.map((a) =>
+        publicClient
+          .getEnsName({ address: a as `0x${string}` })
+          .then((n) => ensCache.set(a, n ?? null))
+          .catch(() => ensCache.set(a, null)),
+      ),
+    ).then(() => live && todo.length && tick((t) => t + 1));
+    return () => {
+      live = false;
+    };
+  }, [key, skip]);
+  return ensCache;
+}
+const ensOf = (names: Map<string, string | null>, id: string) => {
+  const a = addressOfId(id);
+  return a ? names.get(a) ?? null : null;
+};
+
+/** A graph id in the detail box: the address rule for onchain ids (ENS name, or short with the full one as tooltip). */
+function IdText({ id, ens }: { id: string; ens: string | null }) {
+  const addr = addressOfId(id);
+  if (!addr) return <>{id}</>;
+  const chain = /^eip155:(\d+):/.exec(id)![1];
+  return (
+    <>
+      <code className="mono-addr" title={addr} aria-label={addr}>
+        {ens ?? shortAddr(addr)}
+      </code>{" "}
+      on chain {chain}
+    </>
+  );
+}
 
 export function MapView({ pages: live, focus, sample, loading = false }: { pages: GraphPage[]; focus: string | null; sample: boolean; loading?: boolean }) {
   const pages = sample ? SAMPLE_PAGES : live;
@@ -204,6 +267,7 @@ export function MapView({ pages: live, focus, sample, loading = false }: { pages
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus, layout]);
   const sel = picked ? byKey.get(picked) : undefined;
+  const names = useEnsNames([...layout.boxes.map((b) => b.id), ...pages.flatMap((p) => deployersOf(p))], sample);
   const used = new Set(layout.edges.map((e) => e.type));
   return (
     <section className="tab mapview" aria-labelledby="map-title">
@@ -225,7 +289,7 @@ export function MapView({ pages: live, focus, sample, loading = false }: { pages
       ) : (
         <>
           <div className="map-chips" role="group" aria-label="Show link types">
-            {LINK_TYPES.map((t) => (
+            {LINK_TYPES.filter((t) => !DEPLOY_TYPES.includes(t)).map((t) => (
               <button
                 key={t}
                 type="button"
@@ -278,7 +342,9 @@ export function MapView({ pages: live, focus, sample, loading = false }: { pages
                     ) : null,
                   )}
                 </svg>
-                {layout.boxes.map((b) => (
+                {layout.boxes.map((b) => {
+                  const label = mapLabel(b.name, b.id, ensOf(names, b.id));
+                  return (
                   <button
                     key={b.key}
                     type="button"
@@ -286,15 +352,18 @@ export function MapView({ pages: live, focus, sample, loading = false }: { pages
                     style={{ left: b.x, top: b.y + 32, width: layout.boxW, height: layout.boxH }}
                     aria-pressed={picked === b.key}
                     onClick={() => setPicked(picked === b.key ? null : b.key)}
-                    disabled={b.kind === "unknown"}
+                    disabled={b.kind === "unknown" || b.kind === "nobody"}
+                    title={label.title}
+                    aria-label={label.title ? `${label.text} (${label.title})` : undefined}
                   >
-                    <span className="map-name">{b.name}</span>
-                    {b.kind !== "unknown" && <span className="map-kind">{KIND_WORDS[b.kind]}</span>}
+                    <span className={`map-name${label.text !== b.name || /0x[0-9a-fA-F]{4}…/.test(label.text) ? " mono-addr" : ""}`}>{label.text}</span>
+                    {KIND_WORDS[b.kind] && <span className="map-kind">{KIND_WORDS[b.kind]}</span>}
                   </button>
-                ))}
+                  );
+                })}
               </div>
             </div>
-            {sel && <MapPanel box={sel} pages={pages} sample={sample} onClose={() => setPicked(null)} />}
+            {sel && <MapPanel box={sel} pages={pages} sample={sample} names={names} onClose={() => setPicked(null)} />}
           </div>
           {!used.size && <p className="small">Every link type is switched off. Switch one on above.</p>}
         </>
@@ -303,25 +372,59 @@ export function MapView({ pages: live, focus, sample, loading = false }: { pages
   );
 }
 
-function MapPanel({ box, pages, sample, onClose }: { box: MapBox; pages: GraphPage[]; sample: boolean; onClose: () => void }) {
+function MapPanel({ box, pages, sample, names, onClose }: { box: MapBox; pages: GraphPage[]; sample: boolean; names: Map<string, string | null>; onClose: () => void }) {
   const page = box.subject ? pages.find((p) => p.id === box.subject) : pageOfId(box.id, pages);
   const what = whatOf(box.id, pages, box.subject);
   const users = box.subject ? usedByLinks(box.subject, pages).map((u) => u.page) : pagesPointingAt(box.id, pages);
   const ref = useRef<HTMLElement>(null);
   useEffect(() => ref.current?.focus(), [box.key]);
+  const title = mapLabel(box.name, box.id, ensOf(names, box.id));
+  // Deployed by: only on an app's box, from its own deployed_by links (the map draws no box for a deployer).
+  const deployers = box.subject && page ? deployersOf(page) : [];
   return (
     <aside className="map-panel" aria-labelledby="map-panel-title" ref={ref} tabIndex={-1}>
       <div className="map-panel-head">
-        <h2 id="map-panel-title">{box.name}</h2>
+        <h2 id="map-panel-title" title={title.title}>{title.text}</h2>
         <button type="button" className="icon-btn" aria-label="Close" onClick={onClose}>
           <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">
             <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
           </svg>
         </button>
       </div>
-      <p className="mono small map-id">{box.id}</p>
-      {box.subject && box.subject !== box.id && <p className="mono small map-id">Page: {box.subject}</p>}
-      {what && <p>{what}</p>}
+      <p className="small map-id">
+        <IdText id={box.id} ens={ensOf(names, box.id)} />
+      </p>
+      {box.subject && box.subject !== box.id && <p className="small map-id">Page: {addressOfId(graphIdOf(box.subject)) ? <IdText id={graphIdOf(box.subject)} ens={ensOf(names, graphIdOf(box.subject))} /> : box.subject}</p>}
+      {what && (
+        <p>
+          <AddrText text={what} />
+        </p>
+      )}
+      {deployers.length > 0 && (
+        <>
+          <h3 className="small">Deployed by</h3>
+          <ul className="map-users map-deployers">
+            {deployers.map((d) => {
+              const l = mapLabel(nameOf(d, page!.things, pages), d, ensOf(names, d));
+              return (
+                <li key={d}>
+                  <span className={l.title ? "mono-addr" : undefined} title={l.title} aria-label={l.title}>
+                    {l.text}
+                  </span>
+                  {addressOfId(d) && l.text !== shortAddr(addressOfId(d)!) && l.text !== ensOf(names, d) && (
+                    <>
+                      {" "}
+                      <code className="mono-addr small" title={addressOfId(d)!}>
+                        {shortAddr(addressOfId(d)!)}
+                      </code>
+                    </>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
       <h3 className="small">{box.subject ? "Used by" : "Pages that use it"}</h3>
       {users.length ? (
         <ul className="map-users">

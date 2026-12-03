@@ -243,10 +243,10 @@ describe("review 1050cff3 / 89bffd59 / d1563f41 / 443e934a: the map and Used by"
     const src = readFileSync("src/Explorer.tsx", "utf8");
     expect(src).toContain('href={subjectHref(u.page.id, `line-${u.line}`)}');
   });
-  it("the side panel shows the full id, not a shortened one", () => {
+  it("the side panel shows an address by the address rule, the full address as its tooltip (revision 45)", () => {
     const src = readFileSync("src/Explorer.tsx", "utf8");
-    expect(src).toContain('<p className="mono small map-id">{box.id}</p>');
-    expect(src).not.toContain("shortId(box.id)");
+    expect(src).toContain("<IdText id={box.id}");
+    expect(src).toContain('<code className="mono-addr" title={addr} aria-label={addr}>');
   });
 });
 

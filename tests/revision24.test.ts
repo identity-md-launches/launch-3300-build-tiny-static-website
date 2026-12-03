@@ -122,7 +122,7 @@ describe("B5, F14, H25-26", () => {
     expect(planLinks(long).links).toEqual([long]);
   });
   it("totals and the example", () => {
-    expect(totalsText([{ counts: { all: 10, checks: 2 } }, { counts: null }])).toBe("2 projects, 10 lines, 2 of them proofs anyone can re-run.");
+    expect(totalsText([{ counts: { all: 10, checks: 2 } }, { counts: null }])).toBe("2 apps, 10 lines, 2 of them proofs anyone can re-run.");
     expect(EXAMPLE_FALLBACK.claim).toBe("A news site reports that ZORA has a supply of ten billion.");
   });
 });
@@ -132,7 +132,7 @@ describe("A1: the name", () => {
     const html = readFileSync("index.html", "utf8");
     // Revision 26: the title carries the home heading after the name.
     // Revision 38: the title carries the explorer heading after the name.
-    expect(html).toContain("<title>Swarmpedia: See what an onchain app really does before you use it.</title>");
+    expect(html).toContain("<title>Swarmpedia: discover and understand onchain apps</title>");
     expect(html).not.toMatch(/\(test\)/);
     expect(readFileSync("public/agents.md", "utf8")).toContain("https://swarmpedia.imd.site");
     expect(readFileSync("README.md", "utf8")).toContain("## Adding a request kind");

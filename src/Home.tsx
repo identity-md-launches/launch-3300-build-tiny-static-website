@@ -233,14 +233,18 @@ const listNote = (shown: number, all: number, q: string, only: boolean) =>
 export type AddInput = { domain: string; address: string; chain: string; leads?: string[]; deep?: boolean };
 
 /** "No page yet for <input>": the price, a chain picker for an address, and "Add this project". */
-function AddOffer({ q, shown, price, onAdd }: { q: Extract<Lookup, { kind: "domain" | "address" }>; shown: string; price: string; onAdd: (i: AddInput) => string | null }) {
+function AddOffer({ q, shown, price, onAdd, tooLong }: { q: Extract<Lookup, { kind: "domain" | "address" }>; shown: string; price: string; onAdd: (i: AddInput) => string | null; tooLong?: (i: AddInput) => string | null }) {
   const [chain, setChain] = useState(q.kind === "address" && q.chainId !== null ? (CHAIN_CHOICES.some((c) => c.id === q.chainId) ? String(q.chainId) : OTHER_CHAIN) : "1");
   const [other, setOther] = useState(q.kind === "address" && q.chainId !== null ? String(q.chainId) : "");
   const [msg, setMsg] = useState("");
   const [leadsRaw, setLeadsRaw] = useState("");
   const [mode, setMode] = useState<Mode>(DEFAULT_MODE);
   const leads = planLeads(leadsRaw);
+  // Counted as the visitor types: over its order's limit the button stays off and one line says by how much.
+  const chainNow = q.kind === "address" ? (chain === OTHER_CHAIN ? other.trim() : chain) : "";
+  const over = tooLong?.(q.kind === "domain" ? { domain: q.domain, address: "", chain: "", leads: leads.links, deep: mode === "deep" } : { domain: "", address: q.address, chain: /^\d{1,12}$/.test(chainNow) ? chainNow : "1", leads: leads.links, deep: mode === "deep" }) ?? null;
   const add = () => {
+    if (over) return;
     if (q.kind === "domain") return setMsg(onAdd({ domain: q.domain, address: "", chain: "", leads: leads.links, deep: mode === "deep" }) ?? "");
     const id = chain === OTHER_CHAIN ? other.trim() : chain;
     if (!/^\d{1,12}$/.test(id) || Number(id) < 1) {
@@ -287,9 +291,10 @@ function AddOffer({ q, shown, price, onAdd }: { q: Extract<Lookup, { kind: "doma
           </ul>
         )}
       </div>
-      {msg && <p className="error" role="alert">{msg}</p>}
+      {msg && !over && <p className="error" role="alert">{msg}</p>}
+      {over && <p className="warn" id="offer-too-long" role="status">{over}</p>}
       <div className="row-actions">
-        <button type="button" className="btn btn-primary" onClick={add}>Add this project</button>
+        <button type="button" className="btn btn-primary" onClick={add} disabled={!!over} aria-describedby={over ? "offer-too-long" : undefined}>Add this project</button>
       </div>
     </div>
   );
@@ -442,7 +447,7 @@ export function StillReading({ error, retrying }: { error: string | null; retryi
   );
 }
 
-export function Home({ items, error, loading, retrying, cached, digests, logos, reading, failed, busy, retry, filling = false, reload, onAdd, price, bad, prefill, unreadable, example: given }: {
+export function Home({ items, error, loading, retrying, cached, digests, logos, reading, failed, busy, retry, filling = false, reload, onAdd, tooLong, price, bad, prefill, unreadable, example: given }: {
   items: Activity[] | null;
   /** Subjects with finished page jobs none of which is read, and how many of their results were not read. */
   unreadable?: Map<string, number>;
@@ -468,6 +473,8 @@ export function Home({ items, error, loading, retrying, cached, digests, logos, 
   example?: Example;
   reload: () => Promise<unknown>;
   onAdd: (i: AddInput) => string | null;
+  /** The length warning of the request "Add this project" would send, or null when it fits its order. */
+  tooLong?: (i: AddInput) => string | null;
   price: string;
   bad?: string;
   /** A domain or chain:0x… handed over by "Add this project" under Related: the bar starts filled in with it. */
@@ -702,7 +709,7 @@ export function Home({ items, error, loading, retrying, cached, digests, logos, 
           </p>
         )}
         {unsure && !offer && <Unsure shown={unsure.raw} rows={unindexed} onNone={() => { setSubmitted(unsure); setUnsure(null); }} />}
-        {offer && <AddOffer key={`${offer.kind}:${offerName}`} q={offer} shown={submitted!.raw} price={price} onAdd={add} />}
+        {offer && <AddOffer key={`${offer.kind}:${offerName}`} q={offer} shown={submitted!.raw} price={price} onAdd={add} tooLong={tooLong} />}
       </div>
 
       {bad && <p className="warn" role="status">“{bad}” is not a project id. Ids are a domain, such as imd.fun, or chain and contract, such as 1:0x….</p>}

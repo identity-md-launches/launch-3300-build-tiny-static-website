@@ -10,7 +10,8 @@ import { ACTIONS, ORDER_LIMITS } from "../src/config";
 import { CHANGES, DEEP, FIRST_PAGE, REBUILD } from "../src/requests";
 import { askFor, lengthProblem } from "../src/requests/ask";
 import { keyFactTarget, noTarget, sentenceTarget } from "../src/changes";
-import { rebuildAsk } from "../src/App";
+import { fitDeepPrior, LEADS_HINT, rebuildAsk } from "../src/App";
+import { fitPrior } from "../src/model";
 import { plainRefusal } from "../src/ActivityList";
 import type { SubjectRef } from "../src/subject";
 import { shapeOf } from "../src/counts";
@@ -99,7 +100,7 @@ describe("an objective over its limit is never offered for payment", () => {
     const a = rebuildAsk(PRIOR, subjectOf(100), true, [], 0, leads, true);
     const o = String(a.body.objective);
     expect(o.length).toBeGreaterThan(3000);
-    expect(a.warning).toBe(`The request text is too long: ${o.length.toLocaleString("en-US")} characters, ${(o.length - 3000).toLocaleString("en-US")} over the 3,000 a Deep research order accepts. Shorten it, for example with fewer or shorter links, before you pay.`);
+    expect(a.warning).toBe(`The request text is too long: ${o.length.toLocaleString("en-US")} characters, ${(o.length - 3000).toLocaleString("en-US")} over the 3,000 a Deep research order accepts. ${LEADS_HINT}`);
     expect(lengthProblem(ACTIONS.goal, { objective: "x".repeat(3000) })).toBeNull();
     expect(lengthProblem(ACTIONS.goal, { objective: "x".repeat(3001) })).toMatch(/1 over the 3,000/);
     expect(lengthProblem(ACTIONS.research, { objective: "x".repeat(8001) })).toMatch(/1 over the 8,000 a new job/);
@@ -109,5 +110,55 @@ describe("an objective over its limit is never offered for payment", () => {
   it("Activity words IMD's refusal plainly and keeps the raw reason", () => {
     expect(plainRefusal("body_invalid: objective: Too big: expected string to have <=3000 characters")).toBe("the request text was too long. Nothing was built.");
     expect(plainRefusal("insufficient allowance")).toBeNull();
+  });
+});
+
+describe("a Deep rebuild with a long history still fits (revision 45)", () => {
+  // A 100-character subject (63 a, a dot, 32 b, .com), its page and 14 results not yet folded in, 64-character hashes.
+  const id = "a".repeat(63) + "." + "b".repeat(32) + ".com";
+  const s: SubjectRef = { id, domain: id, address: "", chainId: null };
+  const hx = (i: number) => i.toString(16).padStart(64, "c");
+  const results = Array.from({ length: 14 }, (_, i) => ({ id: `r${i}`, url: artifactUrl(hx(i + 1)) }));
+  const fit = fitPrior(artifactUrl(hx(0)), results, [], () => 0);
+  it("Quick takes every result; Deep keeps F1 and the newest results within 2,800", () => {
+    expect(id.length).toBe(100);
+    const q = rebuildAsk(fit.prior, s, true, [], 0, [], false);
+    expect(q.warning).toBeUndefined();
+    expect(String(q.body.objective)).toContain(artifactUrl(hx(14)));
+    const d = rebuildAsk(fit.prior, s, true, [], 0, [], true);
+    const o = String(d.body.objective);
+    expect(o.length).toBeLessThanOrEqual(DEEP_BUDGET);
+    expect(d.warning).toBeUndefined();
+    expect(d.deepLeftOut).toBeGreaterThan(0);
+    // The page shown stays F1; the newest result stays; the oldest is what was left out.
+    expect(o).toContain(`[F1] ${artifactUrl(hx(0))}`);
+    expect(o).toContain(artifactUrl(hx(14)));
+    expect(o).not.toContain(artifactUrl(hx(1)));
+    expect(readDeepObjective(o)?.subject).toBe(id);
+    expect(shapeOf({ subject: id, kind: "deep", bodyJson: d.body }).ok).toBe(true);
+  });
+  it("with panel answers and files to reconsider too, and for every subject length", () => {
+    const answers = Array.from({ length: 6 }, (_, i) => ({ title: `Question ${i + 1}?`, answer: "An answer ".repeat(12), agreed: 3, size: 5, url: "https://example.com/answer/" + i }));
+    for (const subject of SUBJECTS) {
+      const p = { ...fit.prior, answers, reconsider: [artifactUrl(hx(40)), artifactUrl(hx(41))] };
+      const d = rebuildAsk(p, subject, true, CHANNELS, 0, [], true);
+      expect(String(d.body.objective).length).toBeLessThanOrEqual(DEEP_BUDGET);
+      expect(String(d.body.objective)).toContain(`[F1] ${artifactUrl(hx(0))}`);
+      expect(d.warning).toBeUndefined();
+    }
+  });
+  it("fitDeepPrior drops answers, then files to reconsider, then the oldest results, never F1", () => {
+    const p = { files: ["F1", "old", "new"], answers: [{ title: "q", answer: "a", agreed: 1, size: 1, url: "" }], reconsider: ["re"] };
+    const steps: string[] = [];
+    const r = fitDeepPrior(p, (x) => {
+      steps.push(`${x.files.join(",")}|${x.answers.length}|${(x.reconsider ?? []).join(",")}`);
+      return x.files.length + x.answers.length + (x.reconsider?.length ?? 0);
+    }, 1);
+    expect(r.prior.files).toEqual(["F1"]);
+    expect(r.leftOut).toBe(4);
+    expect(steps).toEqual(["F1,old,new|1|re", "F1,old,new|0|re", "F1,old,new|0|", "F1,new|0|", "F1|0|"]);
+  });
+  it("the length warning names links only when the visitor gave some", () => {
+    expect(lengthProblem(ACTIONS.goal, { objective: "x".repeat(3100) })).toBe("The request text is too long: 3,100 characters, 100 over the 3,000 a Deep research order accepts.");
   });
 });

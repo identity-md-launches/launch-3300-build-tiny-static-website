@@ -53,10 +53,16 @@ const PAGE = {
 
 describe("Overview: a reading column, a side column, the evidence under Under the hood", () => {
   const html = render([pageJob(parsePage(JSON.stringify(PAGE), "proj.example"))]);
-  it("the app button is in the side column, not the header", () => {
+  it("the app button: full width under the name on a phone, in the side column from 64rem (revision 44)", () => {
     const side = html.slice(html.indexOf('<aside class="pp-side"'));
-    expect(side).toMatch(/<a class="btn btn-primary btn-wide" href="https:\/\/proj\.example\/app" target="_blank" rel="noopener noreferrer">Open the app/);
-    expect(html.slice(0, html.indexOf('<aside class="pp-side"'))).not.toContain("btn-primary");
+    expect(side).toMatch(/<a class="btn btn-primary btn-wide pp-open-side" href="https:\/\/proj\.example\/app" target="_blank" rel="noopener noreferrer">Open the app/);
+    const before = html.slice(0, html.indexOf('<aside class="pp-side"'));
+    // One phone button before "In plain words"; CSS shows exactly one of the two at any width.
+    expect(before.match(/btn-primary/g)).toHaveLength(1);
+    expect(before).toMatch(/<a class="btn btn-primary btn-wide pp-open-phone" href="https:\/\/proj\.example\/app"/);
+    const css = readFileSync("src/styles.css", "utf8");
+    expect(css).toContain(".pp-side .pp-open-side { display: none; }");
+    expect(css).toMatch(/@media \(min-width: 64rem\) \{\n  \.pp-open-phone \{ display: none; \}/);
     expect(html).not.toContain(">The basics</h2>");
     expect(html).not.toContain(">Go deeper</h2>");
   });
@@ -85,7 +91,8 @@ describe("Overview: a reading column, a side column, the evidence under Under th
 
 describe("Home: the heading, the Apps controls, sections", () => {
   it("has the current heading and title", () => {
-    expect(HOME_HEADING).toBe("See what an onchain app really does before you use it.");
+    expect(HOME_HEADING).toBe("Discover onchain apps and understand how they work.");
+    expect(HOME_TITLE).toBe("Swarmpedia: discover and understand onchain apps");
     expect(HOME_TITLE).toContain("Swarmpedia");
   });
   it("Cards | Table | Map, Cards pressed by default", () => {

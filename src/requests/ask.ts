@@ -26,6 +26,10 @@ export interface Ask {
   /** The instruction file the objective names, shown under the body. */
   instructions?: InstructionName;
   warning?: string;
+  /** Said after a length warning: what the visitor can shorten (only when they wrote part of the text). */
+  hint?: string;
+  /** Deep research: how many earlier results, files to reconsider and panel answers were left out to fit 2,800. */
+  deepLeftOut?: number;
   /** A rebuild (or first page) of `subject`: one at a time, so the review checks for one already running. */
   rebuild?: boolean;
   /** Runs once the request is paid and mined: the tray of changes is emptied. */
@@ -39,11 +43,11 @@ const n = (x: number) => x.toLocaleString("en-US");
  * Counted before the wallet opens: an objective longer than its order accepts (ORDER_LIMITS) is refused by IMD, so the
  * site never offers it for payment. One plain line saying by how much, or null when it fits or the order has none.
  */
-export function lengthProblem(action: string, body: Record<string, unknown>): string | null {
+export function lengthProblem(action: string, body: Record<string, unknown>, hint?: string): string | null {
   const limit = ORDER_LIMITS[action];
   const o = body.objective;
   if (!limit || typeof o !== "string" || o.length <= limit.max) return null;
-  return `The request text is too long: ${n(o.length)} characters, ${n(o.length - limit.max)} over the ${n(limit.max)} ${limit.name} accepts. Shorten it, for example with fewer or shorter links, before you pay.`;
+  return `The request text is too long: ${n(o.length)} characters, ${n(o.length - limit.max)} over the ${n(limit.max)} ${limit.name} accepts.${hint ? ` ${hint}` : ""}`;
 }
 
 /** An Ask for a request kind (src/requests/): its action, tag kind, body, instructions and price reading. */
@@ -53,7 +57,7 @@ export function askFor<I>(kind: RequestKind<I>, input: I, extra: Pick<Ask, "titl
 
 /** The same for a body the kind has already built (the tray plans its body as the visitor edits). */
 export function askOf<I>(kind: RequestKind<I>, body: Record<string, unknown>, extra: Pick<Ask, "title"> & Partial<Ask>): Ask {
-  const tooLong = lengthProblem(kind.action, body);
+  const tooLong = lengthProblem(kind.action, body, extra.hint);
   return { action: kind.action, kind: kind.tagKind, kindId: kind.id, body, instructions: kind.instructions, price: () => kind.price(readPrice, body), ...extra, ...(tooLong ? { warning: tooLong } : {}) };
 }
 

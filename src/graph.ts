@@ -63,8 +63,31 @@ export const LINK_WORDS: Record<LinkType, string> = {
   token_of: "token of",
   bridged_by: "bridged by",
 };
-/** Link types the map puts on the left ("Who can change it"); every other type goes right. */
-export const CONTROL_TYPES: readonly LinkType[] = ["can_change", "owned_by", "deployed_by"];
+/**
+ * Link types the map puts on the left ("Who can change it"). Deploying an app is not power to change it (revision 45):
+ * a deployed_by link is never a box on the map; the app's detail box lists it under "Deployed by" (DEPLOY_TYPES).
+ * Every other type goes right.
+ */
+export const CONTROL_TYPES: readonly LinkType[] = ["can_change", "owned_by"];
+export const DEPLOY_TYPES: readonly LinkType[] = ["deployed_by"];
+
+/** The ids an app was deployed by, from its own links (the far end of each deployed_by from it or its own things). */
+export function deployersOf(p: Pick<GraphPage, "id" | "links" | "contracts">): string[] {
+  const own = ownIds(p);
+  const out: string[] = [];
+  for (const l of p.links) {
+    if (!DEPLOY_TYPES.includes(l.type)) continue;
+    const far = own.has(l.from) ? l.to : own.has(l.to) ? l.from : null;
+    if (far && !own.has(far) && !out.includes(far)) out.push(far);
+  }
+  return out;
+}
+
+/** Whether a page links its app (or its own things) to anything with owned_by or can_change, shown or not. */
+export function hasControlLink(p: Pick<GraphPage, "id" | "links" | "contracts">): boolean {
+  const own = ownIds(p);
+  return p.links.some((l) => CONTROL_TYPES.includes(l.type) && own.has(l.from) && !own.has(l.to));
+}
 
 /** Connections on a project page: one row per group, in this order, then Used by (derived). */
 export const CONNECTION_ROWS: { title: string; types: LinkType[] }[] = [
@@ -295,11 +318,11 @@ export function connectionRows(p: GraphPage, pages: GraphPage[]): { title: strin
 
 export interface MapBox {
   key: string;
-  /** Graph id; "" for a "not checked yet" placeholder. */
+  /** Graph id; "" for a "Nobody" or "not checked yet" placeholder. */
   id: string;
   col: 0 | 1 | 2;
   name: string;
-  kind: ThingKind | "subject" | "unknown";
+  kind: ThingKind | "subject" | "unknown" | "nobody";
   x: number;
   y: number;
   /** The site subject this box is, when it is one. */
@@ -339,10 +362,12 @@ export const labelWidth = (text: string) => Math.ceil(text.length * 6.4) + 10;
 const PAD = 16;
 
 /**
- * Three columns: things a subject points at with can_change, owned_by or deployed_by on the left; every subject with
- * links in the middle; the rest on the right. A thing several subjects point at is one box. Positions are computed
- * (no physics): middle boxes in name order; side boxes ordered by the mean row of the subjects pointing at them.
- * A subject without a who_controls_it answer and with no left link gets a dashed "not checked yet" box.
+ * Three columns: things a subject points at with can_change or owned_by on the left; every subject with links in the
+ * middle; the rest on the right, except deployed_by, which is never a box (the app's detail box says "Deployed by").
+ * A thing several subjects point at is one box. Positions are computed (no physics): middle boxes in name order; side
+ * boxes ordered by the mean row of the subjects pointing at them. A subject with no owned_by or can_change link at all
+ * (counted from its links, not from the types switched on, so hiding a type never makes one up) gets one quiet
+ * "Nobody" box on the left; when its page has not checked who controls it, a dashed "not checked yet" box instead.
  */
 export function layoutMap(pages: GraphPage[], on: Set<LinkType>): MapLayout {
   const subjects = pages.filter((p) => p.links.length > 0).sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
@@ -375,9 +400,8 @@ export function layoutMap(pages: GraphPage[], on: Set<LinkType>): MapLayout {
       const tok = own.has(l.to) && l.from !== self ? l.from : l.to !== self ? l.to : null;
       if (tok && tok !== self) tokens.add(tok);
     }
-    let left = 0;
     for (const l of p.links) {
-      if (!on.has(l.type)) continue;
+      if (!on.has(l.type) || DEPLOY_TYPES.includes(l.type)) continue;
       let to: string;
       if (l.type === "token_of") {
         to = own.has(l.to) && l.from !== self ? l.from : l.to;
@@ -387,16 +411,16 @@ export function layoutMap(pages: GraphPage[], on: Set<LinkType>): MapLayout {
         to = l.to;
       }
       const col: 0 | 2 = CONTROL_TYPES.includes(l.type) ? 0 : 2;
-      if (col === 0) left++;
       const target = l.type === "token_of" ? undefined : pageOfId(to, subjects.filter((x) => x.id !== p.id));
       const key = target ? `s:${target.id}` : `${col}:${to}`;
       // Another subject already in the middle column: the arrow runs to its box.
       if (!target) sideBox(key, to, col, p, row, tokens.has(to) ? (p.things.find((t) => t.id === to)?.kind ?? "token") : undefined);
       addEdge({ from: `s:${p.id}`, to: key, type: l.type, label: LINK_WORDS[l.type] });
     }
-    if (p.controlUnknown && left === 0) {
+    if (!hasControlLink(p)) {
       const key = `u:${p.id}`;
-      side.set(key, { box: { key, id: "", col: 0, name: "not checked yet", kind: "unknown", x: 0, y: 0 }, rows: [row] });
+      const unknown = p.controlUnknown;
+      side.set(key, { box: { key, id: "", col: 0, name: unknown ? "not checked yet" : "Nobody", kind: unknown ? "unknown" : "nobody", x: 0, y: 0 }, rows: [row] });
       addEdge({ from: `s:${p.id}`, to: key, type: "unknown", label: "" });
     }
   });
@@ -558,13 +582,12 @@ export const SAMPLE_PAGES: GraphPage[] = [
     controlUnknown: false,
     things: [
       { id: "eip155:8453", kind: "chain", name: "Base", what: "A network built on Ethereum." },
-      { id: "eip155:8453:0x4444444444444444444444444444444444444444", kind: "wallet", name: "Deployer", what: "The wallet that deployed the contracts." },
+      { id: "eip155:8453:0x4444444444444444444444444444444444444444", kind: "wallet", name: "0x4444444444444444444444444444444444444444", what: "The wallet that deployed the contracts. It holds no admin role." },
       { id: "eip155:8453:0x5555555555555555555555555555555555555555", kind: "contract", name: "Bridge", what: "Moves tokens between networks." },
     ],
     links: [
       { from: "example-nft.art", type: "built_on", to: "eip155:8453", line: "L1" },
       { from: "example-nft.art", type: "deployed_by", to: "eip155:8453:0x4444444444444444444444444444444444444444", line: "L2" },
-      { from: "example-nft.art", type: "can_change", to: "eip155:8453:0x4444444444444444444444444444444444444444", line: "L3" },
       { from: "example-nft.art", type: "bridged_by", to: "eip155:8453:0x5555555555555555555555555555555555555555", line: "L4" },
     ],
   },

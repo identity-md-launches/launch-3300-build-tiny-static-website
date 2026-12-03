@@ -109,23 +109,51 @@ export async function askInstructionsReachable(a: Pick<Ask, "instructions" | "ki
 
 /* ---------- Actions ---------- */
 
+/**
+ * A Deep goal takes at most 3,000 characters, so its <PRIOR> is fitted again to DEEP_BUDGET (2,800) against the finished
+ * Deep objective: the page shown (F1) is always kept; then, in the rebuild's own order of priority, the newest results,
+ * the files to reconsider and the newest panel answers stay while they fit. What is left out is counted (deepLeftOut).
+ */
+export function fitDeepPrior(prior: Prior, measure: (p: Prior) => number, max = DEEP_BUDGET): { prior: Prior; leftOut: number } {
+  const page = prior.files.slice(0, 1);
+  // Oldest results first in the list: the newest have priority, so they are kept longest.
+  let results = prior.files.slice(1);
+  let reconsider = prior.reconsider ?? [];
+  let answers = prior.answers;
+  const make = (): Prior => ({ files: [...page, ...results], answers, ...(reconsider.length ? { reconsider } : {}) });
+  let leftOut = 0;
+  while (measure(make()) > max) {
+    if (answers.length) answers = answers.slice(1);
+    else if (reconsider.length) reconsider = reconsider.slice(0, -1);
+    else if (results.length) results = results.slice(1);
+    else break;
+    leftOut++;
+  }
+  return { prior: make(), leftOut };
+}
+
 /** "Rebuild the page": the research action, starting from the page shown now and everything completed after it. */
 export function rebuildAsk(prior: Prior, subject: SubjectRef, hasPage: boolean, channels: ChannelTie[] = [], moreChannels = 0, leads: string[] = [], deep = false): Ask {
   const kind = deep ? DEEP : hasPage ? REBUILD : FIRST_PAGE;
   const what = hasPage ? `Rebuild the page of ${subject.id}` : `Create the page of ${subject.id}`;
   // A goal takes at most 3,000 characters: Deep lists the known channels that fit DEEP_BUDGET, strong ties first, and
-  // counts the rest ("and N more"), like a rebuild does within its own 7,900.
+  // counts the rest ("and N more"), like a rebuild does within its own 7,900. Its earlier results are then fitted too.
   const first = !hasPage;
-  const fit = deep ? fitChannels(channels, (list, more) => deepObjective(prior, subject, list, moreChannels + more, { first, leads }).length, DEEP_BUDGET) : { list: channels, more: 0 };
-  const a = askFor(kind, { prior, subject, channels: fit.list, moreChannels: moreChannels + fit.more, leads, first }, { title: deep ? `${what} (Deep research)` : what });
+  const fit = deep ? fitChannels(channels, (list, more) => deepObjective(prior, subject, list, moreChannels + more, { first, leads: [] }).length, DEEP_BUDGET) : { list: channels, more: 0 };
+  const deepFit = deep ? fitDeepPrior(prior, (p) => deepObjective(p, subject, fit.list, moreChannels + fit.more, { first, leads: [] }).length) : { prior, leftOut: 0 };
+  const a = askFor(kind, { prior: deepFit.prior, subject, channels: fit.list, moreChannels: moreChannels + fit.more, leads, first }, { title: deep ? `${what} (Deep research)` : what, ...(leads.length ? { hint: LEADS_HINT } : {}) });
   const body = a.body as { objective: string };
   return {
     ...a,
     subject: subject.id,
     rebuild: true,
-    warning: a.warning ?? (fitsObjective(body.objective.length) ? undefined : `The request text is too long: ${body.objective.length.toLocaleString("en-US")} characters, ${(body.objective.length - MAX_OBJECTIVE).toLocaleString("en-US")} over the ${MAX_OBJECTIVE.toLocaleString("en-US")} this site allows a job (IMD refuses more than 8,000).`),
+    ...(deepFit.leftOut ? { deepLeftOut: deepFit.leftOut } : {}),
+    warning: a.warning ?? (fitsObjective(body.objective.length) ? undefined : `The request text is too long: ${body.objective.length.toLocaleString("en-US")} characters, ${(body.objective.length - MAX_OBJECTIVE).toLocaleString("en-US")} over the ${MAX_OBJECTIVE.toLocaleString("en-US")} this site allows a job (IMD refuses more than 8,000).${leads.length ? " " + LEADS_HINT : ""}`),
   };
 }
+
+/** Said after a length warning only when the visitor gave links: the one part of the text they can shorten. */
+export const LEADS_HINT = "Remove or shorten links in Research to start from.";
 
 /** Why <PRIOR> is not ready yet, with Refresh after a failed read. Nothing can be reviewed until it is. */
 function SnapshotNote({ rec, onRefresh, refreshing }: { rec: RecordState; onRefresh: () => void; refreshing: boolean }) {
@@ -254,7 +282,12 @@ function RebuildCard({ onAsk, rec, price, onRefresh, refreshing, known = true, u
       )}
       {rec.snapshot.ok && !running && <BuildMode id="rebuild-mode" mode={mode} set={setMode} quick={price} />}
       {rec.snapshot.ok && !running && <LeadsField id="rebuild-leads" value={leadsRaw} onChange={setLeadsRaw} plan={leads} />}
-      {rec.snapshot.ok && ask.warning && <p className="warn">{ask.warning}</p>}
+      {rec.snapshot.ok && ask.warning && <p className="warn" role="status">{ask.warning}</p>}
+      {rec.snapshot.ok && !ask.warning && (ask.deepLeftOut ?? 0) > 0 && (
+        <p className="small" role="note">
+          A Deep request takes at most 3,000 characters, so {ask.deepLeftOut} earlier item{ask.deepLeftOut === 1 ? " was" : "s were"} left out this time (the page shown always stays). Quick takes them all.
+        </p>
+      )}
       {running ? (
         <p className="running" role="status">
           A rebuild is running, started {startedAt(running)} by <PayerLink name={payerName(running)} address={running.req.payer} />.{" "}
@@ -1068,6 +1101,11 @@ export default function App() {
   const preparing = useRef(false);
   const openAsk = useCallback((a: Ask) => {
     if (preparing.current) return;
+    // A request over its order's limit is never checked against the network or offered for payment.
+    if (a.warning) {
+      setNotOpened({ ask: a, why: a.warning });
+      return;
+    }
     preparing.current = true;
     setNotOpened(null);
     setChecking(true);
@@ -1116,7 +1154,7 @@ export default function App() {
   const searchEntries = useMemo<SearchEntry[]>(() => subjectSummaries(counted ?? [], digests, logos), [counted, digests, logos]);
 
   /** The home form: the Rebuild dialog for that subject, starting from its record when it already has one. */
-  const addProject = (input: { domain: string; address: string; chain: string; leads?: string[]; deep?: boolean }): string | null => {
+  const buildAdd = (input: { domain: string; address: string; chain: string; leads?: string[]; deep?: boolean }): Ask | string | null => {
     if (Object.keys(validateSubject(input)).length) return "Fix the fields above.";
     if (activity.items === null) return "Wait until the list has loaded from Ethereum.";
     // A failed read leaves no earlier files to start from; never offer a paid rebuild on an unknown record.
@@ -1137,10 +1175,20 @@ export default function App() {
     const plan = planRebuild(mine, ref);
     if (plan.needsReads) return `The page of ${ref.id} dropped lines whose files must be read first. Open its page and rebuild it from Contribute.`;
     if (!plan.ok) return `An earlier result of ${ref.id} could not be read yet. Open its page and use Refresh.`;
-    const a = rebuildAsk(plan.prior, ref, plan.hasPage, plan.channels, plan.moreChannels, input.leads ?? [], !!input.deep);
-    // Over its order's limit the dialog opens with the reason and its pay button off: nothing can be paid.
+    return rebuildAsk(plan.prior, ref, plan.hasPage, plan.channels, plan.moreChannels, input.leads ?? [], !!input.deep);
+  };
+  const addProject = (input: { domain: string; address: string; chain: string; leads?: string[]; deep?: boolean }): string | null => {
+    const a = buildAdd(input);
+    if (a === null || typeof a === "string") return a;
+    // Over its order's limit nothing is checked or opened: the form already says by how much, and nothing can be paid.
+    if (a.warning) return a.warning;
     openAsk(a);
     return null;
+  };
+  /** The length warning of the request the Add form would send now, counted as the visitor types (null when it fits). */
+  const addTooLong = (input: { domain: string; address: string; chain: string; leads?: string[]; deep?: boolean }): string | null => {
+    const a = buildAdd(input);
+    return a && typeof a !== "string" ? a.warning ?? null : null;
   };
 
   return (
@@ -1169,7 +1217,7 @@ export default function App() {
         ) : subject ? (
           <SubjectView key={subject} sent={sent} jobs={jobs} readingFiles={readingFiles} subject={subject} subjects={subjects} items={items} allItems={allItems} activity={activity} route={route} onAsk={openAsk} researchPrice={rebuildQuote.text} firstPrice={firstQuote.text} changesQuote={changesQuote} />
         ) : (
-          <Home key={route.add ?? ""} items={counted} error={activity.error} loading={activity.loading} retrying={activity.retrying} cached={activity.cached} digests={digests} logos={logos} reading={reading} failed={failed} busy={busy} retry={retry} filling={activity.filling} example={example} reload={activity.reload} onAdd={addProject} price={firstQuote.text} bad={route.bad} prefill={route.add} unreadable={unreadable} />
+          <Home key={route.add ?? ""} items={counted} error={activity.error} loading={activity.loading} retrying={activity.retrying} cached={activity.cached} digests={digests} logos={logos} reading={reading} failed={failed} busy={busy} retry={retry} filling={activity.filling} example={example} reload={activity.reload} onAdd={addProject} tooLong={addTooLong} price={firstQuote.text} bad={route.bad} prefill={route.add} unreadable={unreadable} />
         )}
         <footer className="about">
           <p>Beta. Payments go to IMD and are not refunded. Every line comes from a paid job on Ethereum.</p>
@@ -1186,7 +1234,7 @@ export default function App() {
       {notOpened && (
         <div className="toast toast-error" role="alert">
           <p>{notOpened.why}</p>
-          {notOpened.why !== INSTRUCTIONS_UNREACHABLE && (
+          {notOpened.why !== INSTRUCTIONS_UNREACHABLE && !notOpened.ask.warning && (
             <button type="button" className="btn" onClick={() => openAsk(notOpened.ask)}>
               Try again
             </button>

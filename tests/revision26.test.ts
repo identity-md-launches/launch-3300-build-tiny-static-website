@@ -81,8 +81,8 @@ describe("phones and the share image (f238f973, 9bc121a7)", () => {
   });
   it("og.html carries the headline, the Overview line and its three parts (revision 43)", () => {
     const html = readFileSync("scripts/og.html", "utf8");
-    expect(html).toContain("See what an onchain app really does before you use it.");
-    expect(html).toContain("What it does, who’s in charge, and what it’s built on.");
+    expect(html).toContain("Discover onchain apps and understand how they work.");
+    expect(html).toContain("What each app does, who is in charge and what it is built on, in plain words.");
     for (const c of ["In plain words", "Good to know", "Under the hood"]) expect(html).toContain(`<li class="chip">${c}</li>`);
     const png = readFileSync("public/og.png");
     expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1200, 630]);
