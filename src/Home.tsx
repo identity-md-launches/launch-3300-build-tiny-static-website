@@ -726,7 +726,6 @@ export function Home({ items, error, loading, retrying, cached, digests, logos, 
           </ul>
         </section>
       )}
-      <BuiltOnCards things={shared} picked={builtOn?.id ?? null} pick={(t) => { setBuiltOn(t); setLimit(PAGE_ROWS); if (t) document.getElementById("apps-title")?.scrollIntoView({ block: "start" }); }} />
 
       <div className="home-list home-sec">
         <div className="apps-head">
@@ -807,6 +806,8 @@ export function Home({ items, error, loading, retrying, cached, digests, logos, 
           <p className="small" aria-live="polite">{q.trim() ? noMatchText(q) : "No projects yet. Add the first one with the box above."}</p>
         )}
       </div>
+      {/* Below the list (revision 47, item 9): the Apps line comes 48 px under the search. */}
+      <BuiltOnCards things={shared} picked={builtOn?.id ?? null} pick={(t) => { setBuiltOn(t); setLimit(PAGE_ROWS); if (t) document.getElementById("apps-title")?.scrollIntoView({ block: "start" }); }} />
     </section>
   );
 }

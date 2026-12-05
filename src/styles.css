@@ -1567,7 +1567,7 @@ main { gap: var(--gap-section); }
 .btn-wide { width: 100%; justify-content: center; }
 
 /* One table: 14px, hairline rows, 12px quiet header, left-aligned; a wide table scrolls in its own box. */
-.table-box { max-width: 100%; overflow-x: auto; border: var(--line); border-radius: var(--radius-card); background: var(--color-bg); }
+.table-box { position: relative; max-width: 100%; overflow-x: auto; border: var(--line); border-radius: var(--radius-card); background: var(--color-bg); }
 .tbl { width: 100%; border-collapse: collapse; font-size: var(--text-small); text-align: left; }
 .tbl th { font-size: 12px; font-weight: 400; color: var(--color-text-secondary); text-align: left; padding: 10px 14px; border-bottom: var(--line); white-space: nowrap; }
 .tbl td { text-align: left; vertical-align: top; padding: 12px 14px; border-bottom: var(--line); min-width: 9rem; }
@@ -1905,7 +1905,10 @@ main > .tabs, .tabs { flex-wrap: nowrap; gap: 0 20px; justify-content: flex-star
 }
 
 /* ---------- Revision 47: Home alignment, pictures, how to use, history ---------- */
-.home-list.home-sec { margin-top: 48px; gap: 0; }
+/* Item 9: 48 px from the search to "Apps". The .home grid gap already puts 48 px (16 px on phones) between them, so
+   the section adds no margin of its own on wide screens and only the missing 32 px on phones. */
+.home-list.home-sec { margin-top: 0; gap: 0; }
+@media (max-width: 47.99rem) { .home > .hero + .home-list.home-sec { margin-top: calc(48px - var(--space-4)); } }
 .home-list .apps-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; margin: 0; }
 .home-list .apps-head .list-title { margin: 0; line-height: 1.2; }
 .home-list .apps-head .totals-line { margin: 0; color: var(--color-text-secondary); }
@@ -1917,14 +1920,27 @@ main > .tabs, .tabs { flex-wrap: nowrap; gap: 0 20px; justify-content: flex-star
 .home-list .apps-controls .list-sort label { margin: 0; white-space: nowrap; font-size: var(--text-small); color: var(--color-text-secondary); }
 .home-list .apps-controls .list-sort select { height: 36px; min-height: 36px; padding-block: 0; }
 .home-list .apps-controls .view-switch { height: 36px; box-sizing: border-box; }
-.home-list .apps-controls .view-switch button { min-height: 0; height: 34px; }
+.home-list .apps-controls .view-switch > button, .home-list .apps-controls .view-switch > a { min-height: 0; height: 34px; box-sizing: border-box; }
 .home-list .apps-toolbar + * { margin-top: 16px; }
 .home-list .list-note { margin: 16px 0 0; }
 .home-list .list-note:empty { display: none; }
 .home-list .list-note:empty + .rcards, .home-list .list-note:empty + .table-box, .home-list .apps-toolbar ~ .rcards, .home-list .apps-toolbar ~ .table-box { margin-top: 16px; }
 @media (max-width: 899.98px) {
   .home-list .apps-toolbar { flex-direction: column; align-items: stretch; }
-  .home-list .apps-controls { justify-content: space-between; }
+  .home-list .apps-controls { justify-content: space-between; min-width: 0; }
+  /* The phone rule above stacks "Sort by" over its select; in this toolbar they stay on one 36 px line. */
+  .home-list .apps-controls .list-sort { flex-direction: row; align-items: center; flex: 0 1 auto; min-width: 0; gap: 8px; }
+  .home-list .apps-controls .list-sort label { line-height: 36px; }
+  .home-list .apps-controls .list-sort select { width: auto; min-width: 0; max-width: 100%; text-overflow: ellipsis; }
+  .home-list .apps-controls .view-switch { flex: none; }
+}
+@media (max-width: 29.99rem) {
+  .home-list .apps-controls { gap: 8px; }
+  .home-list .apps-controls .view-switch > button, .home-list .apps-controls .view-switch > a { padding: 0 10px; }
+  /* Phones: "Sort by" stays the select's accessible name but is hidden visually, so the select shows its value. */
+  .home-list .apps-controls .list-sort label { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  .home-list .apps-controls .list-sort { flex: 1 1 auto; }
+  .home-list .apps-controls .list-sort select { width: 100%; }
 }
 .apps-tbl td, .apps-tbl th { vertical-align: middle; }
 .apps-tbl th { padding-block: 8px; }
@@ -1964,3 +1980,6 @@ main > .tabs, .tabs { flex-wrap: nowrap; gap: 0 20px; justify-content: flex-star
 .history-list li { display: grid; grid-template-columns: 7.5rem 1fr; gap: var(--space-3); }
 .history-list time { color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
 .tray-offer .tray-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+/* While the list is still loading, its place stays reserved (about one screen of cards), so the footer does not
+   jump up under the search and then down again when the cards arrive. */
+.home-list.home-sec > .still { margin-top: 16px; margin-bottom: max(0px, calc(70vh - 160px)); }

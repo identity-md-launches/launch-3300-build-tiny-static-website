@@ -43,7 +43,81 @@ the export works under an IPFS gateway subpath or an ENS name. Routing is by has
 - Old links open imd.fun: `#record`, `#actions`, `#add-sources`, `#activity`, `#line-…` and `#source-N` go to the
   same place under `#/s/imd.fun/…`.
 
-## Published build (revision 46, current)
+## Published build (revision 47, current)
+
+The committed `dist/` was built by `npm run build` (`tsc --noEmit`, then `vite build`, Node 24.21.0) after this
+revision's last source change. `dist/index.html` loads `./assets/index-DVtM8ukb.js` (entry bundle, 1,138.33 kB) and
+`./assets/index-C5zKTIXP.css` (121.64 kB). On demand it loads `./assets/walletRuntime-Bu0KXseH.js` and
+`./assets/ccip-B8OtoN_c.js`. Every asset URL is relative. The section for revision 46 below is kept as history; its
+file names and its 1,548-character Deep count are out of date.
+
+### Measured on this build (brief items 7–10, 16, 17)
+
+I used Playwright with Chrome Headless Shell 1255 (headless). It opened the committed `dist/` above, served as
+static files, at 1280×900 and 390×900, on Home (`#/`). Reads went to the live public endpoints through
+`tests/browser/harness.mjs`, and the script waited 8 s before measuring. I measured both Cards and Table. The
+script is `test/scratch/measure.mjs`, which is not submitted.
+
+| Measure | 1280 wide | 390 wide |
+| --- | --- | --- |
+| Filter chips, height | 36 px | 36 px |
+| Sort by select and Cards / Table / Map switch, height | 36 px (switch buttons 34 px inside its 1 px border) | 36 px (same) |
+| Chips and controls on one centre line | yes: all centres at y = 433.4 | Controls are on their own row under the chips (below 900 px): chips at 605.4, select and switch both at 649.4 |
+| Switch fits its buttons | 225 px wide, nothing scrolled or clipped | 189 px, right edge 374, Map 321–373, nothing clipped |
+| Search box bottom to top of "Apps" | **48 px** | **48 px** |
+| "Apps" line bottom to toolbar top | **16 px** | **16 px** |
+| Toolbar bottom to first card (Cards) / table box (Table) | **16 px** / **16 px** | **16 px** / **16 px** |
+| "Apps" and the count line, bottom edges | 399 and 399 (same baseline, align-items: baseline) | 571 and 571 |
+| Table rows 1–3: row centre / logo centre / name-and-line centre | 549.6 / 549.4 / 549.4; 632.4 / 631.9 / 631.9; 714.9 / 714.4 / 714.4 | 765.6 / 765.4 / 765.4; 858.9 / 858.4 / 858.4; 965.9 / 965.4 / 965.4 |
+| Row heights (72 px minimum), logo size | 93.5, 72, 93 px; logo 40 px | 93.5, 93, 121 px; logo 40 px |
+| Page width (no sideways scroll) | 1280 | 390 in both Cards and Table |
+
+So the logo and the name-and-line centres are within 0.5 px of the row centre, inside the 2 px the brief allows.
+The first table row is 17 px under the toolbar. That is the table box at 16 px plus its 1 px border.
+
+On phones (below 480 px), "Sort by" is hidden visually and stays the select's accessible name, so the select can show
+"Recently built" rather than "Rece…". From 480 px up the label is visible beside the select.
+
+**Deep objective length after A1 (no picture sentence).** I recounted it with the shipped `rebuildAsk` (`src/App.tsx`):
+a first page, Deep, no links, no earlier results.
+
+| Subject length | Deep objective | Goal limit |
+| --- | --- | --- |
+| 1 character (`a`) | 1,226 characters | 3,000 (site budget 2,800) |
+| 40 characters | 1,304 characters | 3,000 (site budget 2,800) |
+| 100 characters (`aaaa…aaaa.bbbb…bbbb.compute.amazonaws.com`) | **1,424 characters** | 3,000 (site budget 2,800) |
+
+### Revision 47 review fixes (this build)
+
+- Search to "Apps" was 96 px at 1280 and 64 px at 390. The section's own 48 px margin was added on top of the
+  `.home` grid gap. The section now has no margin of its own, and gets 32 px only on phones, where the gap is 16
+  (`src/styles.css`, Revision 47 block). The "What apps here are built on" cards used to appear between the
+  search and "Apps" once data loaded, which put 186 px between them. They now sit below the list (`src/Home.tsx`).
+- At 390, the phone rule stacked "Sort by" over its select, and the switch was clipped (Map cut by 10 px). In the
+  toolbar, the select and label are now on one row. The switch is `flex: none` with 10 px button padding. The Map
+  link uses the same 34 px inner height as the buttons.
+- At 390 in Table view, the page scrolled sideways to 748 px. An absolutely positioned `.sr-only` label in the table
+  escaped the table's scroll box. `.table-box` is now `position: relative`.
+- While the list is still loading, its space stays reserved, so the footer no longer jumps up under the search.
+- `tests/rebuild.test.ts` and `tests/revision32.test.ts` still expected the JSON keys line and the search
+  placeholder from before revision 47, and they failed on the HEAD source as well. Their expectations now match the
+  shipped text (keys with `short`, `depends_on`, `how_to_use` and `history`; placeholder "Search an app, website or
+  contract address").
+
+Checks run after the last source change:
+
+| Command | Result |
+| --- | --- |
+| `npm run build` (includes `tsc --noEmit`) | passed, no type errors |
+| `npx vitest run` | 56 files, 765 tests passed (before the two stale expectations were updated, those 2 failed, on HEAD too) |
+| `node .imd/reads/skills/design-critic/scripts/taste.mjs --out test/scratch/taste` (offline export, 320/390/1440) | 16 of 16 checks passed. At 390, 30 prose words were on the first screen (bar 60), and at 1440 45 (bar 90). Before the reserved loading space, `copy-budget` failed at 76. The HEAD export failed `layout` because Map was clipped. |
+| `test/scratch/measure.mjs` (above) | numbers in the table above |
+
+Limits: only Chromium was measured, not WebKit or real phones. The "Recently updated" section only appears when there
+are more apps than `FEW_APPS`. When it shows, it sits between the search and "Apps" and the 48 px is measured to that
+section. With today's 9 apps it does not appear. No wallet was connected, and no order or transaction was sent.
+
+## Published build (revision 46, superseded)
 
 The committed `dist/` was built by `npm run build` (`tsc --noEmit`, then `vite build`, Node 24.21.0) after this
 revision's last source change. `dist/index.html` loads `./assets/index-DcMx7gYJ.js` (entry bundle, 1,125.66 kB),

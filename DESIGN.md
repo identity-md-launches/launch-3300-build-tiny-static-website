@@ -55,7 +55,14 @@ right, sticky under the header. Below 1024px the side column sits under the page
   Contributors), "Add an app" (outlined), Connect. Below 768px: name, search icon, menu (holding the links and Add an
   app), Connect.
 - **Home**: heading and subtitle, the lookup bar (filled "Look it up"), Recently updated (six image cards, 16:10),
-  What apps here are built on (cards that filter All apps), All apps (table; Table | Map switch, sort, chips).
+  then Apps, then What apps here are built on (cards that filter the list), below the list.
+- **Home Apps block** (revision 47, `.home-list` in `src/styles.css`): the "Apps" heading and the grey count line share
+  one baseline. Under it is one toolbar: filter chips on the left, then on the right "Sort by", its select and the
+  Cards | Table | Map switch, all 36px tall on one centre line. The switch is 36px with 34px buttons inside its border,
+  and is never narrower than its buttons (`flex: none`). The block's gaps are 48px from the search box to "Apps",
+  16px to the toolbar, and 16px to the first card or the table box. On phones, the `.home` grid gap is 16px and the
+  block adds 32px. While the list loads, the "Still reading the chain…" box keeps the list's space
+  (`margin-bottom: calc(70vh - 160px)`), so the footer does not jump.
 - **Project page (Overview)**: header (64px logo, name, 19px one_line, category and chain chips); side column;
   screenshots (up to three 16:10 thumbnails, 14px corners; a click opens the large viewer in a dialog); In plain
   words; Good to know; Latest activity; Under the hood; Related; About this page.
@@ -64,4 +71,7 @@ right, sticky under the header. Below 1024px the side column sits under the page
 
 Checked at 1280 and 390 (Playwright) and by the design probe at 320, 390 and 1440: no sideways scroll on Home, the
 imd.fun page or How it works. Recently updated cards are `auto-fill, minmax(300px, 1fr)`. Good to know rows move their
-button under the sentence below 600px. Wide tables scroll inside `.table-box`.
+button under the sentence below 600px. Wide tables scroll inside `.table-box`, which is `position: relative`, so
+visually hidden labels inside it cannot widen the page. Home toolbar: below 900px the controls drop to their own row
+under the chips (select left, switch right). Below 480px the switch buttons have 10px padding, and "Sort by" is hidden
+visually but stays the select's accessible name.

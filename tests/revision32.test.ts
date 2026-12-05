@@ -40,7 +40,7 @@ describe("A. header and home", () => {
     expect(home).toContain('<label htmlFor="lookup" className="sr-only">{SEARCH_PLACEHOLDER}</label>');
     expect(home).toContain("placeholder={narrow ? SEARCH_PLACEHOLDER_SHORT : SEARCH_PLACEHOLDER}");
     expect(SEARCH_PLACEHOLDER_SHORT).toBe("Search, or enter a website");
-    expect(SEARCH_PLACEHOLDER).toBe("Search projects, or enter a website or contract address");
+    expect(SEARCH_PLACEHOLDER).toBe("Search an app, website or contract address") // revision 47, item 12;
     expect(NARROW_QUERY).toBe("(max-width: 29.99rem)");
   });
 });
