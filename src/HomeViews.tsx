@@ -5,7 +5,6 @@
  */
 import { AddPicturesButton } from "./Pictures";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
-import { CardRows } from "./Explorer";
 import { fetchLogoByHash, fetchShot, registerPageMedia } from "./api";
 import type { Digest } from "./model";
 import { kvSet } from "./store";
@@ -13,7 +12,8 @@ import type { LogoEntry } from "./digest";
 import { localDate } from "./dates";
 import { SubjectLogo } from "./Logo";
 import { initialOf } from "./lookup";
-import { statusText, unreadableText, type SubjectSummary } from "./model";
+import type { SubjectSummary } from "./model";
+import { appFacts, namesOfShort, pictureOf, readFirstUsable, usableShot, type GraphNames } from "./facts";
 import { CATEGORY_WORDS, CategoryChip } from "./Overview";
 import { CATEGORIES, type Category } from "./page";
 import { subjectHref } from "./route";
@@ -125,7 +125,8 @@ export function useHashLogos(items: unknown[] | null, digests: Map<string, Diges
  */
 function useCardShot(s: SubjectSummary, items: Activity[] | null): string | null {
   const [url, setUrl] = useState<{ key: string; url: string | null }>({ key: "", url: null });
-  const slots = s.shot ? (s.shot.slots?.length ? s.shot.slots : [s.shot.slot]) : [];
+  // The picture's slots come from the one function every view uses (src/facts.ts pictureOf).
+  const slots = pictureOf(s).slots;
   const key = s.shot ? `${s.shot.req}:${slots.join(",")}` : "";
   const a = key ? items?.find((x) => x.req.requestId === s.shot!.req) : undefined;
   // The result is read through its job id: wait for it, and read again when it arrives (revision 43).
@@ -135,17 +136,8 @@ function useCardShot(s: SubjectSummary, items: Activity[] | null): string | null
     if (!key || !a?.completion || !jobId) return;
     let live = true;
     if (s.shot?.files?.length) registerPageMedia(s.shot.req, { screenshots: s.shot.files });
-    (async () => {
-      for (const slot of slots) {
-        try {
-          const r = await fetchShot(a.req, a.completion!, jobId, slot);
-          if (r.url) return r.url;
-        } catch {
-          /* the next slot */
-        }
-      }
-      return null;
-    })().then((u) => live && setUrl({ key, url: u }));
+    // The first usable screenshot wherever it sits in the list (clean-up pass, item 2).
+    readFirstUsable(slots, (slot) => fetchShot(a.req, a.completion!, jobId, slot)).then((r) => live && setUrl({ key, url: r?.url ?? null }));
     return () => {
       live = false;
     };
@@ -166,57 +158,15 @@ export function PlayButton({ app, name }: { app: SubjectSummary["app"]; name: st
   );
 }
 
-/** One_line, or for a subject with no page the words Home shows for it. */
-function lineOf(s: SubjectSummary): string {
-  if (s.unread && !s.unreadable) return "Open its page to read the record.";
-  if (s.hasPage) return s.oneLine || "No one-line description yet.";
-  if (s.unreadable) return unreadableText(s.unreadable);
-  return s.status ? statusText(s.status) : "No page yet.";
-}
+/** The graph pages Home's rows and cards name Built on from (the same pages the side column reads). */
+export const GraphNamesContext = createContext<GraphNames>([]);
 
 /** Used by counts for Home's cards, by subject id. */
 export const CardRowsContext = createContext<{ counts: Map<string, number>; counting: boolean }>({ counts: new Map(), counting: false });
 
-export function ProjectCard({ s, items }: { s: SubjectSummary; items: Activity[] | null }) {
-  const shot = useCardShot(s, items);
-  const used = useContext(CardRowsContext);
-  const href = subjectHref(s.id);
-  return (
-    <li className="pcard">
-      <a className="pcard-media" href={href} tabIndex={-1} aria-hidden="true">
-        {shot ? (
-          <img src={shot} alt="" width={1280} height={800} decoding="async" />
-        ) : (
-          <span className="pcard-tile">
-            <SubjectLogo name={s.name} logo={s.logo} size={44} />
-          </span>
-        )}
-      </a>
-      <div className="pcard-body">
-        <div className="pcard-head">
-          <SubjectLogo name={s.name} logo={s.logo} size={20} />
-          <a className="pcard-name" href={href}>
-            {s.name}
-          </a>
-          {!shot && s.hasPage && <CardPicturesMenu id={s.id} name={s.name} />}
-          <SaveStar id={s.id} name={s.name} />
-        </div>
-        <p className="pcard-line">{lineOf(s)}</p>
-        {s.hasPage && <CardRows glance={s.glance} used={used.counting && !used.counts.get(s.id) ? null : (used.counts.get(s.id) ?? 0)} />}
-        <div className="pcard-foot">
-          <CategoryChip category={s.category} />
-          <PlayButton app={s.app} name={s.name} />
-          <a className="pcard-dive" href={href} aria-label={`Dive in: ${s.name}`}>
-            Dive in
-          </a>
-        </div>
-      </div>
-    </li>
-  );
-}
-
 export function ProjectRow({ s }: { s: SubjectSummary }) {
   const href = subjectHref(s.id);
+  const f = appFacts(s, useContext(GraphNamesContext));
   return (
     <li className="prow">
       <SubjectLogo name={s.name} logo={s.logo} size={40} />
@@ -227,7 +177,7 @@ export function ProjectRow({ s }: { s: SubjectSummary }) {
           </a>
           <SaveStar id={s.id} name={s.name} />
         </div>
-        <p className="prow-line">{lineOf(s)}</p>
+        <p className="prow-line">{f.line}</p>
       </div>
       <div className="prow-side">
         <CategoryChip category={s.category} />
@@ -261,11 +211,7 @@ export function homeSections(rows: SubjectSummary[]): { recent: SubjectSummary[]
 /** Recently updated: pages with a page, the most recently added or rebuilt first, at most six. Pure, for tests. */
 export const recentOf = (rows: SubjectSummary[], n = 6): SubjectSummary[] => rows.filter((s) => s.hasPage).sort((a, b) => (b.built ?? b.changed ?? 0) - (a.built ?? a.changed ?? 0) || a.id.localeCompare(b.id)).slice(0, n);
 
-/**
- * A screenshot is usable on a card when it is a real capture: at least 640 pixels wide and wider than tall. A 1 by 1
- * placeholder, an icon or a square logo given as a screenshot is not, and the card shows its logo tile instead.
- */
-export const usableShot = (w: number, h: number) => w >= 640 && h > 0 && w / h >= 1.2;
+export { usableShot };
 
 /**
  * The picture box without a usable screenshot (revision 44): the logo at its own size, at most 72 pixels, centred on a
@@ -313,9 +259,9 @@ export function RecentCard({ s, items }: { s: SubjectSummary; items: Activity[] 
   const shot = useCardShot(s, items);
   const href = subjectHref(s.id);
   const isNew = versionsOf(s.id, items) === 1;
-  // "In charge" only from the page's short answer, shown whole; no answer at all asks for a rebuild.
-  const charge = s.glance?.controlledShort;
-  const answered = !!s.glance?.controlled;
+  // In charge, the line and the flag from the one function the Table row and the side column use (src/facts.ts).
+  const f = appFacts(s, useContext(GraphNamesContext));
+  const charge = f.inCharge;
   const [unusable, setUnusable] = useState<string | null>(null);
   const useShot = shot && unusable !== shot ? shot : null;
   return (
@@ -336,7 +282,7 @@ export function RecentCard({ s, items }: { s: SubjectSummary; items: Activity[] 
             onError={() => setUnusable(useShot)}
           />
         ) : (
-          <LogoTile name={s.name} logo={s.logo} />
+          <LogoTile name={s.name} logo={f.picture.logo} />
         )}
       </a>
       <div className="rcard-body">
@@ -348,14 +294,14 @@ export function RecentCard({ s, items }: { s: SubjectSummary; items: Activity[] 
           {/* A completed page shown with its logo tile (no usable screenshot) offers Add pictures in the card menu. */}
           {!useShot && s.hasPage && <CardPicturesMenu id={s.id} name={s.name} />}
         </div>
-        {(s.category || isNew || !answered) && (
+        {(s.category || isNew || f.needsRebuild) && (
           <p className="chips rcard-chips">
             <CategoryChip category={s.category} />
             {isNew && <span className="chip chip-new">New</span>}
-            {!answered && <span className="chip chip-quiet">Needs a rebuild</span>}
+            {f.needsRebuild && <span className="chip chip-quiet chip-rebuild">Needs a rebuild</span>}
           </p>
         )}
-        <p className="rcard-line">{lineOf(s)}</p>
+        <p className="rcard-line">{f.line}</p>
         {charge && (
           <p className="rcard-charge">
             <span className="quiet">In charge:</span> {charge}
@@ -441,25 +387,20 @@ export function TableMapSwitch() {
   );
 }
 
-/** One row of All apps: App (logo, name, one_line), In charge, Built on, Used by. */
-/** "Ethereum and IMD" → ["Ethereum", "IMD"]: Built on names from the short answer only. Pure. */
-export const builtOnNamesOf = (short: string | undefined): string[] =>
-  (short ?? "")
-    .split(/\s*,\s*|\s+and\s+|\s*&\s*|\s*\+\s*/)
-    .map((x) => x.trim())
-    .filter((x, i, a) => x && a.indexOf(x) === i);
-/** At most three names, then "+N". */
-const upToThreeNames = (names: string[]) => (names.length > 3 ? `${names.slice(0, 3).join(", ")} +${names.length - 3}` : names.join(", "));
+/** "Ethereum and IMD" → ["Ethereum", "IMD"] (kept for older callers; src/facts.ts namesOfShort). */
+export const builtOnNamesOf = namesOfShort;
 
+/** One row of All apps: App (logo, name, one_line), In charge, Built on, Used by. */
 export function AppRow({ s, used, showUsed = true }: { s: SubjectSummary; used: number | null; showUsed?: boolean }) {
   const href = subjectHref(s.id);
-  const charge = s.glance?.controlledShort;
-  const built = builtOnNamesOf(s.glance?.builtOnShort);
-  const stale = s.hasPage && !s.glance?.controlled;
+  // The same In charge, Built on, line and flag as the card and the side column (src/facts.ts).
+  const f = appFacts(s, useContext(GraphNamesContext));
+  const charge = f.inCharge;
+  const stale = f.needsRebuild;
   return (
     <tr>
       <td className="app-cell">
-        <SubjectLogo name={s.name} logo={s.logo} size={40} />
+        <SubjectLogo name={s.name} logo={f.picture.logo} size={40} />
         <span className="app-text">
           <span className="app-name-row">
             <a className="app-name" href={href}>
@@ -467,11 +408,11 @@ export function AppRow({ s, used, showUsed = true }: { s: SubjectSummary; used: 
             </a>
             {stale && <span className="chip chip-quiet chip-rebuild">Needs a rebuild</span>}
           </span>
-          <span className="app-line">{lineOf(s)}</span>
+          <span className="app-line">{f.line}</span>
         </span>
       </td>
       <td className={charge ? "" : "quiet"}>{charge || <span aria-label="Not known">–</span>}</td>
-      <td className={built.length ? "" : "quiet"}>{built.length ? upToThreeNames(built) : <span aria-label="Not known">–</span>}</td>
+      <td className={f.builtOn.length ? "" : "quiet"}>{f.builtOnText || <span aria-label="Not known">–</span>}</td>
       {showUsed && <td className="num">{s.hasPage ? (used === null ? "…" : used.toLocaleString("en-US")) : ""}</td>}
       <td className="star-cell"><SaveStar id={s.id} name={s.name} /></td>
     </tr>

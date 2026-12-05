@@ -1,4 +1,6 @@
-import { contractId, isNotChecked, type GraphPage, type Link, type Thing } from "./graph";
+import { newestPictures } from "./research";
+import { declaredShots, type AnswerKey } from "./facts";
+import { ANSWER_KEYS, contractId, isNotChecked, type GraphPage, type Link, type Thing } from "./graph";
 import { questionsOf, type QuestionState } from "./questions";
 /**
  * What the site shows for one subject, derived from Activity.
@@ -38,8 +40,7 @@ import {
   type Verdict,
 } from "./page";
 import { chainIdOf, contractFromObjective, domainOfId, refFromId, type SubjectRef } from "./subject";
-import { isChangesJob, isEditJob, isFailedDeep, isPageJob, isSourceJob, type Activity } from "./useActivity";
-import { resultNamesOf } from "./requests";
+import { isChangesJob, isEditJob, isFailedPage as isFailedDeep, isPageJob, isSourceJob, type Activity } from "./useActivity";
 import type { AppLink, Category } from "./page";
 import { applyChangeLinks, applySentenceChanges, carriedOf, disputesOf, repairedJobs, lineInFile, type Disputes, type LineScope, type Reworded } from "./changeResult";
 import { mergeRepeats, type KnownContract } from "./lookup";
@@ -665,8 +666,8 @@ export interface Digest {
   logo: "none" | "ok" | "failed";
   /** The request that produced the page shown: Home compares its objective with the current template. */
   pageReq: string | null;
-  /** 1 once the digest carries Home's card fields (category, app, shot); an older digest is read again once. */
-  card?: 1;
+  /** 2 once the digest carries Home's card fields (category, app, shot, glance.answered); an older digest is read again once. */
+  card?: 1 | 2;
   category?: Category;
   app?: AppLink;
   shot?: CardShot;
@@ -705,6 +706,8 @@ export interface Glance {
   builtOnShort?: string;
   /** The first good_to_know sentence (revision 39), for Home's card strip. */
   good?: string;
+  /** Which of the three answers the page gives (clean-up pass): "Needs a rebuild" is worked out from it (src/facts.ts). */
+  answered?: AnswerKey[];
 }
 /** What the map and Used by need of a page: its things, links and contracts as graph ids. */
 export interface DigestGraph {
@@ -723,20 +726,23 @@ export function graphOf(page: Page): DigestGraph | undefined {
   return { things: page.things ?? [], links: page.links ?? [], contracts, controlUnknown: isNotChecked(page.answers?.who_controls_it?.text) };
 }
 /** The card fields of a page: category, app and the first listed screenshot whose slot the job declared. */
-export function cardOf(page: Page | null | undefined, latest: Pick<Activity, "req"> | undefined): Pick<SubjectSummary, "category" | "app" | "shot" | "glance" | "graph" | "tokens"> {
+export function cardOf(page: Page | null | undefined, latest: Pick<Activity, "req"> | undefined, pics?: Pick<Activity, "req" | "pictures">): Pick<SubjectSummary, "category" | "app" | "shot" | "glance" | "graph" | "tokens"> {
   if (!page) return {};
-  const names = latest ? resultNamesOf(latest.req.kind) : [];
-  const usable = (page.screenshots ?? []).filter((s) => names.includes(`shot-${s.slot}`));
+  // Pictures from the newest pictures job win over the page's own (revision 47), on the card as on the page.
+  const fromPics = !!pics?.pictures?.screenshots.length;
+  const shotReq = fromPics ? pics : latest;
+  const usable = declaredShots(fromPics ? pics!.pictures!.screenshots : page.screenshots, shotReq?.req.kind);
   const first = usable[0];
   const a = page.answers;
   const good = page.goodToKnow?.[0]?.text;
-  const glance: Glance | undefined = a || good ? { ...(a?.who_controls_it ? { controlled: a.who_controls_it.short || a.who_controls_it.text } : {}), ...(a?.who_controls_it?.short?.trim() ? { controlledShort: a.who_controls_it.short.trim() } : {}), ...(a?.built_on ? { builtOn: a.built_on.short || a.built_on.text } : {}), ...(a?.built_on?.short?.trim() ? { builtOnShort: a.built_on.short.trim() } : {}), ...(good ? { good } : {}) } : undefined;
+  const answered = ANSWER_KEYS.filter((k) => !!a?.[k]);
+  const glance: Glance | undefined = a || good ? { answered, ...(a?.who_controls_it ? { controlled: a.who_controls_it.short || a.who_controls_it.text } : {}), ...(a?.who_controls_it?.short?.trim() ? { controlledShort: a.who_controls_it.short.trim() } : {}), ...(a?.built_on ? { builtOn: a.built_on.short || a.built_on.text } : {}), ...(a?.built_on?.short?.trim() ? { builtOnShort: a.built_on.short.trim() } : {}), ...(good ? { good } : {}) } : undefined;
   const graph = graphOf(page);
   const tokens = tokenNamesOf(page);
   return {
     ...(page.category ? { category: page.category } : {}),
     ...(page.app ? { app: page.app } : {}),
-    ...(first && latest ? { shot: { req: latest.req.requestId, slot: first.slot, ...(usable.length > 1 ? { slots: usable.map((s) => s.slot) } : {}), ...(usable.some((s) => s.sha256) ? { files: usable.filter((s) => s.sha256).map((s) => ({ slot: s.slot, file: s.file, sha256: s.sha256! })) } : {}) } } : {}),
+    ...(first && shotReq ? { shot: { req: shotReq.req.requestId, slot: first.slot, ...(usable.length > 1 ? { slots: usable.map((s) => s.slot) } : {}), ...(usable.some((s) => s.sha256) ? { files: usable.filter((s) => s.sha256).map((s) => ({ slot: s.slot, file: s.file, sha256: s.sha256! })) } : {}) } } : {}),
     ...(glance ? { glance } : {}),
     ...(graph ? { graph } : {}),
     ...(tokens.length ? { tokens } : {}),
@@ -764,7 +770,7 @@ export function digestOf(id: string, list: Activity[], uncounted: string[] = [])
   const failedReads = list.filter((a) => a !== core.latest && a.sourcesError).length;
   const logo = core.page?.logo ? (s.logoHash ? "ok" : "failed") : "none";
   const example = core.page ? exampleOf(core.sections.flatMap((x) => x.rows.map((r) => r.line))) : null;
-  return { type: "digest", v: 9, open: core.page ? questionsOf(list, core.latest).open.length : 0, launched: launchedNow(core.page, core.after), example, id, sig: resultSig(list), name: s.name, oneLine: s.oneLine, counts: s.counts!, logoHash: s.logoHash, changed: s.changed, hasPage: s.hasPage, main: s.main, contracts: s.contracts, ranked: s.ranked ?? [], status: s.status, unfolded: core.page ? unfoldedCount(core) : 0, pageReq: core.page ? core.latest?.req.requestId ?? null : null, failedReads, logo, ...(uncounted.length ? { uncounted } : {}), card: 1, ...cardOf(core.page, core.latest) };
+  return { type: "digest", v: 9, open: core.page ? questionsOf(list, core.latest).open.length : 0, launched: launchedNow(core.page, core.after), example, id, sig: resultSig(list), name: s.name, oneLine: s.oneLine, counts: s.counts!, logoHash: s.logoHash, changed: s.changed, hasPage: s.hasPage, main: s.main, contracts: s.contracts, ranked: s.ranked ?? [], status: s.status, unfolded: core.page ? unfoldedCount(core) : 0, pageReq: core.page ? core.latest?.req.requestId ?? null : null, failedReads, logo, ...(uncounted.length ? { uncounted } : {}), card: 2, ...cardOf(core.page, core.latest, newestPictures(list, id)) };
 }
 
 /** The Launched fact of a page as a time: its first full date, month and year, or year; null without one. */
@@ -787,7 +793,7 @@ export const unfoldedCount = (core: Pick<Core, "unfolded" | "unfoldedAnswers">) 
   ((repaired) => core.unfolded.filter((a) => !repaired.has(a)).length)(repairedJobs(core.unfolded)) + core.unfoldedAnswers.length;
 
 /** Why a subject's digest should be read again on this visit although nothing new completed: a read that failed. */
-export const needsRetry = (d: Digest | undefined) => !!d && (d.failedReads > 0 || d.logo === "failed" || (d.hasPage && d.card !== 1));
+export const needsRetry = (d: Digest | undefined) => !!d && (d.failedReads > 0 || d.logo === "failed" || (d.hasPage && d.card !== 2));
 
 /** An address and the chain written right after it ("0x… on Base", "0x… Ethereum"), else the fallback chain. */
 const ADDRESS_AT = /(0x[0-9a-fA-F]{40})\b(?:\)?,?\s+(?:on\s+)?([A-Za-z][A-Za-z]*(?: [A-Za-z]+)?))?/g;
@@ -892,7 +898,7 @@ function summaryOf(id: string, list: Activity[], core = coreOf(list)): SubjectSu
     logo: core.page?.logo ? core.latest?.logo ?? null : null,
     logoHash: core.page?.logo ? core.latest?.logoHash ?? null : null,
     status: core.page ? null : firstPageStatus(list),
-    ...cardOf(core.page, core.latest),
+    ...cardOf(core.page, core.latest, newestPictures(list, id)),
     outdated: outdatedOf(core),
     incomplete: list.filter((a) => a !== core.latest && a.sourcesError).length,
   };

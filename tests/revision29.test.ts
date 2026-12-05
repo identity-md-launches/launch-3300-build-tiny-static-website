@@ -90,7 +90,7 @@ describe("a contract lookup reads no record (20b90a54)", () => {
     expect(withPublished(new Map(), [light(2, "a.org")], [p]).size).toBe(0);
     const mine = digest({ id: "a.org", sig: id(1), name: "mine" });
     expect(withPublished(new Map([["a.org", mine]]), list, [p]).get("a.org")!.name).toBe("mine");
-    expect((published as unknown as Digest[]).length).toBe(7);
+    expect((published as unknown as Digest[]).length).toBe(9); // refreshed on 2026-12-05 (clean-up pass): nine subjects
     for (const d of published as unknown as Digest[]) expect([d.v, d.hasPage, d.failedReads, d.sig.length > 0]).toEqual([9, true, 0, true]);
   });
   it("a result a full read left out never makes a digest look old", () => {

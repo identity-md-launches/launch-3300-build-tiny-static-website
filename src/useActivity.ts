@@ -104,6 +104,12 @@ export const isDeepGoal = (r: Pick<TaggedRequest, "action" | "kind">) => r.actio
 /** A Deep goal that finished but gave no readable page: it never replaces the last good page. */
 export const isFailedDeep = (a: Pick<Activity, "req" | "page" | "sourcesError">) => isDeepGoal(a.req) && !a.page && (a.sourcesError === DEEP_UNREADABLE || a.sourcesError === PAGE_BROKEN);
 /**
+ * A finished page job that gave no readable page: a Deep goal as above, or a single page job whose page data still
+ * fails after the one repair (PAGE_BROKEN). It never replaces the last good page, and Activity shows the same plain
+ * line and report link for both.
+ */
+export const isFailedPage = (a: Pick<Activity, "req" | "page" | "sourcesError">) => isFailedDeep(a) || (isPageJob(a.req) && !a.page && a.sourcesError === PAGE_BROKEN);
+/**
  * The result file the site reads from this request's finished job, from its request kind's own descriptors
  * (src/requests/); sources and edits, no longer sold, keep theirs. Null when no kind reads a file from it.
  */
@@ -260,7 +266,8 @@ export async function follow(req: TaggedRequest, completion: Completion | undefi
       jobId ??= f.jobId;
     } catch (e) {
       const broken = e instanceof Error && e.message === PAGE_BROKEN;
-      if (broken) reportHash = (e as { reportHash?: string }).reportHash ?? null;
+      // A Deep goal's report is its write-up; a single page job's report is the page file it wrote (its listed hash).
+      if (broken) reportHash = (e as { reportHash?: string }).reportHash ?? fileHash ?? null;
       sourcesError = isDeepGoal(req) ? (broken ? PAGE_BROKEN : DEEP_UNREADABLE) : e instanceof Error ? e.message : `The ${name} file could not be read`;
     }
   }

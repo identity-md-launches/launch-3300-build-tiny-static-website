@@ -1,3 +1,4 @@
+import { declaredShots, pageLine } from "./facts";
 /**
  * The project page's Overview blocks added with the one-column layout (revision 35): the header, the screenshots,
  * How it works, Ask the contract and Go deeper. Each block is left out when the page has no data for it, so a page
@@ -40,7 +41,7 @@ export function ProjectHeader({ m, name, latest }: { m: RecordModel; name: strin
           <h1 id="record-title" tabIndex={-1}>{name}</h1>
           {page && <SaveStar id={m.subject.id} name={name} />}
         </div>
-        <p className="lead">{page?.oneLine || `Public sources and checks for ${m.subject.id}.`}</p>
+        <p className="lead">{pageLine(m.subject.id, page?.oneLine)}</p>
         {page?.category && <CategoryChip category={page.category} />}
       </div>
       {page?.app && (
@@ -68,8 +69,8 @@ export function listedShots(page: RecordModel["page"], latest: Pick<Activity, "r
   if (!page?.screenshots?.length || !latest) return [];
   // The page's own paths and hashes: a goal result's screenshot is read only when they match (src/api.ts).
   registerPageMedia(latest.req.requestId, page);
-  const names = resultNamesOf(latest.req.kind);
-  return page.screenshots.filter((s) => names.includes(`shot-${s.slot}`));
+  // The same slot list a card's picture is worked out from (src/facts.ts declaredShots, through cardOf).
+  return declaredShots(page.screenshots, latest.req.kind);
 }
 
 type ShotState = ShotRead | "failed" | "reading" | undefined;

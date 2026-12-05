@@ -1,3 +1,5 @@
+import { appFacts, builtOnLinkNames, factsSourceOfPage, firstUsable, pageLine, upToThree, type AppFacts } from "./facts";
+import { cardOf } from "./model";
 /**
  * Revision 39: the project page reads like a product page. The top says what the app is and what to know before using
  * it, in plain words; the addresses and the evidence sit under "Under the hood", one click away. Every block is left
@@ -17,7 +19,7 @@ import { SubjectLogo } from "./Logo";
 import type { RecordModel } from "./model";
 import { Gallery, listedShots, CategoryChip, MarkedText, ExplainedMark, chainNameOf, AskTheContract } from "./Overview";
 import type { ExplainedKind, Line, Page } from "./page";
-import { ACTIVITY_MAX_REQUESTS, addressesIn, agoText, fillText, goodFromChecklist, scanActivity, shortAddress, shortAnswer, txUrl, type ActivityRow, type GoodToKnow, type Tone } from "./product";
+import { ACTIVITY_FAILED, ACTIVITY_MAX_REQUESTS, addressesIn, agoText, fillText, goodFromChecklist, scanActivity, shortAddress, shortAnswer, txUrl, type ActivityRow, type GoodToKnow, type Tone } from "./product";
 import { CopyIcon, tokenChains, useKeyFacts } from "./Record";
 import { subjectHref, to } from "./route";
 import { SaveStar, toggleSaved, useSaved } from "./saved";
@@ -70,7 +72,7 @@ export function ProductHeader({ m, name, latest }: { m: RecordModel; name: strin
       <SubjectLogo name={name} logo={latest?.logo} size={64} />
       <div className="pp-head-text">
         <h1 id="record-title" tabIndex={-1}>{name}</h1>
-        <p className="pp-one"><AddrText text={page?.oneLine || `Public sources and checks for ${m.subject.id}.`} /></p>
+        <p className="pp-one"><AddrText text={pageLine(m.subject.id, page?.oneLine)} /></p>
         {(page?.category || chains.length > 0) && (
           <p className="chips">
             <CategoryChip category={page?.category} />
@@ -91,7 +93,8 @@ export function ProductHeader({ m, name, latest }: { m: RecordModel; name: strin
  * its check, size or decoding (or none is listed), so the side column can offer Add pictures for a failed capture too.
  */
 export function ShotRow({ m, latest, name, onUsable }: { m: RecordModel; latest: Activity | undefined; name: string; onUsable?: (usable: boolean) => void }) {
-  const listed = listedShots(m.page, latest).slice(0, 3);
+  // Every listed slot is read, so a usable screenshot listed fourth still shows (clean-up pass, item 2).
+  const listed = listedShots(m.page, latest);
   const [urls, setUrls] = useState<Map<number, string | null>>(new Map());
   const [open, setOpen] = useState<number | null>(null);
   const dlg = useRef<HTMLDialogElement>(null);
@@ -102,7 +105,7 @@ export function ShotRow({ m, latest, name, onUsable }: { m: RecordModel; latest:
     const jobId = latest.via?.jobId ?? latest.jobId ?? null;
     for (const s of listed)
       fetchShot(latest.req, latest.completion, jobId, s.slot).then(
-        (r) => live && setUrls((u) => new Map(u).set(s.slot, r.url || null)),
+        (r) => live && setUrls((u) => new Map(u).set(s.slot, firstUsable([{ slot: s.slot, ...r }])?.url ?? null)),
         () => live && setUrls((u) => new Map(u).set(s.slot, null)),
       );
     return () => {
@@ -116,7 +119,8 @@ export function ShotRow({ m, latest, name, onUsable }: { m: RecordModel; latest:
     if (open !== null && !d.open) d.showModal?.();
     if (open === null && d.open) d.close();
   }, [open]);
-  const shown = listed.filter((s) => urls.get(s.slot) !== null);
+  // The usable ones in the page's order, at most three; a slot still being read keeps its place.
+  const shown = listed.filter((s) => urls.get(s.slot) !== null).slice(0, 3);
   const usable = shown.length > 0;
   useEffect(() => {
     onUsable?.(usable);
@@ -299,7 +303,10 @@ export function LatestActivity({ page }: { page: Page }) {
       // ENS names use what is left of the 20 requests, every POST counted (src/ensBudget.ts): never more than 20 in all.
       const names = await ensNames(addressesIn(rows), { left: Math.max(0, ACTIVITY_MAX_REQUESTS - r.requests), sent: 0 });
       if (live) setState({ st: "done", rows, names, reachedStart: r.reachedStart, error: r.error, failed: r.chains.filter((c) => c.error && !c.unread), unread: r.chains.filter((c) => c.unread).map((c) => c.chainId) });
-    })().catch((e: unknown) => live && setState({ st: "error", why: e instanceof Error ? e.message : String(e) }));
+    })().catch((e: unknown) => {
+      console.warn("Latest activity could not be read:", e instanceof Error ? e.message : e);
+      if (live) setState({ st: "error", why: e instanceof Error ? e.message : String(e) });
+    });
     return () => {
       live = false;
     };
@@ -314,7 +321,8 @@ export function LatestActivity({ page }: { page: Page }) {
           <p className="quiet">Reading the newest uses from the chain…</p>
         ) : state.st === "error" ? (
           <p className="error">
-            The public RPC did not answer: {state.why}.{" "}
+            {/* Every public node failed: a plain line, never the raw error (it goes to the console). */}
+            {ACTIVITY_FAILED}{" "}
             <button type="button" className="btn btn-small" onClick={() => setRound((n) => n + 1)}>
               Try again
             </button>
@@ -592,17 +600,8 @@ export function UnderTheHood({ m, page, me, graph, openLines, moreFacts, summary
 
 /* ---------- 13. Side column ---------- */
 
-/** Built on, for the side column: the names of what the subject or its contracts point at with built_on. Pure. */
-export function builtOnNames(me: Pick<GraphPage, "id" | "links" | "contracts" | "things">, graph: Pick<GraphPage, "id" | "name" | "links" | "contracts">[] = []): string[] {
-  const own = ownIds(me);
-  const out: string[] = [];
-  for (const l of me.links) {
-    if (l.type !== "built_on" || !own.has(l.from) || own.has(l.to)) continue;
-    const name = me.things.find((t) => t.id === l.to)?.name || pageOfId(l.to, graph as GraphPage[])?.name || shortAddress(l.to.split(":").pop() ?? l.to);
-    if (!out.includes(name)) out.push(name);
-  }
-  return out;
-}
+/** Built on, for the side column (src/facts.ts builtOnLinkNames; kept here for older callers). */
+export const builtOnNames = builtOnLinkNames;
 /** Its tokens: only things tied to the subject with token_of; a token it is paid in is not its token. Pure. */
 export function ownTokenNames(me: Pick<GraphPage, "id" | "links" | "contracts" | "things">): string[] {
   const own = new Set([graphSelf(me.id), ...me.contracts]);
@@ -618,17 +617,18 @@ export function ownTokenNames(me: Pick<GraphPage, "id" | "links" | "contracts" |
   return out;
 }
 const graphSelf = (id: string) => [...ownIds({ id, links: [], contracts: [] })][0]!;
-/** At most three names, then "+N". */
-export const upToThree = (names: string[]) => (names.length > 3 ? `${names.slice(0, 3).join(", ")} +${names.length - 3}` : names.join(", "));
+export { upToThree };
 
-export function SideColumn({ m, page, name, me, graph, noPictures = false }: { m: RecordModel; page: Page; name: string; me: GraphPage | null; graph: GraphPage[]; noPictures?: boolean }) {
+export function SideColumn({ m, page, name, me, graph, noPictures = false, facts }: { m: RecordModel; page: Page; name: string; me: GraphPage | null; graph: GraphPage[]; noPictures?: boolean; facts?: AppFacts }) {
   const saved = useSaved().includes(m.subject.id);
   const all = m.sections.flatMap((x) => x.rows.map((r) => r.line));
   const proofs = all.filter((l) => l.kind === "proof").length;
   const users = me ? usedByLinks(me.id, graph).map((u) => u.page) : [];
   const who = page.answers?.who_controls_it;
-  const charge = who && !isNotChecked(who.text) ? shortAnswer(who) : "";
-  const built = me ? builtOnNames(me, graph) : [];
+  // In charge and Built on from the one function the Home card and the Table row use (src/facts.ts).
+  const f = facts ?? appFacts(factsSourceOfPage(m.subject.id, page, cardOf(page, undefined), null), graph);
+  const charge = f.inCharge;
+  const built = f.builtOn;
   const tokens = me ? ownTokenNames(me) : [];
   const rows: { k: string; v: ReactNode; quiet?: boolean; tip?: string }[] = [
     {
@@ -642,7 +642,7 @@ export function SideColumn({ m, page, name, me, graph, noPictures = false }: { m
       quiet: !charge,
       ...(charge && who && charge !== who.text ? { tip: who.text } : {}),
     },
-    { k: "Built on", v: built.length ? upToThree(built) : "Not checked yet", quiet: !built.length },
+    { k: "Built on", v: built.length ? f.builtOnText : "Not checked yet", quiet: !built.length },
     ...(tokens.length ? [{ k: "Its tokens", v: upToThree(tokens) }] : []),
     {
       k: "Used by",

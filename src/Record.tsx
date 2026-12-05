@@ -1,3 +1,4 @@
+import { appFacts, factsSourceOfPage, pageLine } from "./facts";
 import { HistoryList, hasPictures } from "./Pictures";
 import { newestPictures } from "./research";
 import { GoodToKnowSection, LatestActivity, PlainWords, ProductHeader, ShotRow, SideColumn, StatusMark, UnderTheHood } from "./ProductPage";
@@ -48,7 +49,7 @@ import type { Activity, ShotRef } from "./useActivity";
 import { fetchShot } from "./api";
 import { AskTheContract, GoDeeper, Gallery, HowItWorks, ProjectHeader } from "./Overview";
 import { AtAGlance, Checklist, Connections, withOwn } from "./Explorer";
-import { graphContracts, graphOf, graphPages } from "./model";
+import { cardOf, graphContracts, graphOf, graphPages } from "./model";
 import { OutdatedNote, ReaderNote, StillReading } from "./Home";
 import { ChangePanel, evidenceOf, Pencil, PendingTag, useSuggest, startAnswer } from "./Suggest";
 import { formatNumbers } from "./numbers";
@@ -1431,8 +1432,9 @@ export function OverviewTab({ m, ui, items, subjects, chainError = null, retryin
   // A page built before the explorer keys has no links of its own, but other pages may still point at it: it is a
   // reverse-link target with no links but its listed contracts (as graphOf converts them), so Used by still shows a
   // newer page that points at one of those contracts.
-  const me = page ? { id: m.subject.id, name, ...(own ?? { things: [], links: [], contracts: graphContracts(page), controlUnknown: true }), ...(page.oneLine ? { what: page.oneLine } : {}) } : null;
-  const graph = withOwn(graphPages(subjects.map((s) => ({ id: s.id, name: s.name ?? s.id, graph: s.graph, ...(s.oneLine ? { oneLine: s.oneLine } : {}) }))), me);
+  const me = page ? { id: m.subject.id, name, ...(own ?? { things: [], links: [], contracts: graphContracts(page), controlUnknown: true }), what: pageLine(m.subject.id, page.oneLine) } : null;
+  // The map's line for each page is the one line every view shows (src/facts.ts pageLine).
+  const graph = withOwn(graphPages(subjects.map((s) => ({ id: s.id, name: s.name ?? s.id, graph: s.graph, oneLine: pageLine(s.id, s.oneLine) }))), me);
   // Pictures from the newest pictures job are shown whatever research run wrote the text (revision 47).
   const pics = newestPictures(items, m.subject.id);
   const picsShots = pics?.pictures?.screenshots ?? [];
@@ -1550,7 +1552,7 @@ export function OverviewTab({ m, ui, items, subjects, chainError = null, retryin
             <PlainWords page={page} openLines={ui.openLines} />
             <GoodToKnowSection m={m} page={page} openLines={ui.openLines} />
           </div>
-          <SideColumn m={m} page={page} name={name} me={me} graph={graph} noPictures={!hasPictures(page, pics) || !shotsUsable} />
+          <SideColumn m={m} page={page} name={name} me={me} graph={graph} facts={appFacts(factsSourceOfPage(m.subject.id, page, cardOf(page, latest, pics), latest?.logo ?? null), graph)} noPictures={!hasPictures(page, pics) || !shotsUsable} />
           <div className="pp-main pp-shots-wrap">
             <ShotRow m={shotM} latest={shotLatest} name={name} onUsable={setShotsUsable} />
           </div>

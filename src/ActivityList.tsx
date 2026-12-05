@@ -10,7 +10,7 @@ import { outcomeOf, outcomeText, tooLargeText, VERDICT_WORDS } from "./page";
 import { isInstructionsUnavailable, STANDING_WORDS, type RecordModel } from "./model";
 import { TEMPLATE_TITLES, type Template } from "./bodies";
 import { to } from "./route";
-import { isChangesJob, isDeepGoal, isEditJob, isFailedDeep, isPageJob, isSourceJob, type Activity, type useActivity } from "./useActivity";
+import { isChangesJob, isDeepGoal, isEditJob, isFailedDeep, isFailedPage, isPageJob, isSourceJob, type Activity, type useActivity } from "./useActivity";
 import { CHANGE_WORDS, keyFactTarget, lineTarget, newChangeId, noTarget, parseItems, sentenceTarget, type ChangeTarget, type SentItem } from "./changes";
 import { originOfLine, resolveChangeTarget } from "./changeResult";
 import { changesOutcome } from "./outcome";
@@ -341,7 +341,7 @@ export function ActivityList({ items, error, loading, reload, shown }: ReturnTyp
                 )}
                 {isSourceJob(a.req) && a.sources && <p className="small">{onTop ? `${plural(a.sources.lines.length, "line")} added to the record` : `${plural(a.sources.lines.length, "line")} in result`}</p>}
                 {a.sources?.tooLarge ? <p className="warn" role="note">{tooLargeText(a.sources.tooLarge)}</p> : null}
-                {a.sourcesError === PAGE_BROKEN && isFailedDeep(a) ? (
+                {a.sourcesError === PAGE_BROKEN && isFailedPage(a) ? (
                   <p className="error">
                     {PAGE_BROKEN}{" "}
                     {a.reportHash ? (

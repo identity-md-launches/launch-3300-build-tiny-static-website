@@ -180,7 +180,7 @@ describe("A / C6 / E8. the Overview a reader sees", () => {
 });
 
 describe("E8 / E9. upkeep places and Superseded", () => {
-  it("the older-format note is kept only on Contribute and under Page upkeep, and still counts for Needs a rebuild", () => {
+  it("the older-format note is kept only on Contribute and under Page upkeep, and no longer counts for Needs a rebuild (clean-up pass, item 5)", () => {
     const app = readFileSync("src/App.tsx", "utf8");
     const rec = readFileSync("src/Record.tsx", "utf8");
     const home = readFileSync("src/Home.tsx", "utf8");
@@ -189,7 +189,7 @@ describe("E8 / E9. upkeep places and Superseded", () => {
     expect(rec.slice(rec.indexOf("function PageUpkeep"))).toContain("<OutdatedNote o={m.outdated}");
     expect(rec.slice(rec.indexOf("export function OverviewTab"), rec.indexOf("/* ---------- Record ---------- */"))).not.toContain("<OutdatedNote");
     expect(home).toContain('<ReaderNote o={s.outdated} href={subjectHref(s.id, "rebuild")} />');
-    expect(home).toContain("const needs = all.filter((s) => s.outdated).length;");
+    expect(home).toContain("const needs = all.filter(needsRebuildOf).length;");
   });
   it("the line status reads Superseded everywhere; Home leaves it out of its counts", () => {
     for (const f of ["src/Record.tsx", "src/settle.ts", "src/keyfacts.ts", "src/Home.tsx"]) expect(readFileSync(f, "utf8")).not.toMatch(/["'>]\s*Out of date\b(?!: built)/);

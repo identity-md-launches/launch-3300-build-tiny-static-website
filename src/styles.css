@@ -1994,3 +1994,8 @@ body.has-send.has-tray .tray-offer { bottom: calc(var(--send-h, 3.5rem) + 36px +
 .apps-tbl th.app-col { padding-inline-start: calc(14px + 52px); }
 /* The card menu sits at the end of the card's name row. */
 .rcard-head .pcard-menu { margin-inline-start: auto; margin-block: -10px; }
+
+/* Clean-up pass. Item 4: the search note sits on the Apps line, so the toolbar keeps 16 px above the first card or
+   row with or without a match. Item 7: the proof count in the Apps line is grey like the rest of that line. */
+.home-list .apps-head .list-note { margin: 0; flex-basis: 100%; order: 3; color: var(--color-text-secondary); }
+.home-list .apps-head .totals-line .totals-proofs, .home-list .apps-head .totals-line .totals-proofs > span { color: var(--color-text-secondary); }

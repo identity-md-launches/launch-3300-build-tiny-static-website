@@ -164,29 +164,6 @@ export function Connections({ me, pages, openLines, loading = false }: { me: Gra
   );
 }
 
-/* ---------- Home card rows ---------- */
-
-/** `used`: null while other pages are still being read, so the count is not final. */
-export function CardRows({ glance, used }: { glance: { controlled?: string; builtOn?: string } | undefined; used: number | null }) {
-  if (!glance) return <p className="card-rows-none small">Needs a rebuild</p>;
-  return (
-    <dl className="card-rows small">
-      <div>
-        <dt>Controlled by</dt>
-        <dd title={glance.controlled}>{oneLine(glance.controlled ?? NOT_CHECKED, 48)}</dd>
-      </div>
-      <div>
-        <dt>Built on</dt>
-        <dd title={glance.builtOn}>{oneLine(glance.builtOn ?? NOT_CHECKED, 48)}</dd>
-      </div>
-      <div>
-        <dt>Used by</dt>
-        <dd className="num">{used === null ? "Counting…" : used === 0 ? "No pages yet" : `${used} ${used === 1 ? "page" : "pages"}`}</dd>
-      </div>
-    </dl>
-  );
-}
-
 /* ---------- Map ---------- */
 
 const KIND_WORDS: Record<MapBox["kind"], string> = { app: "App", contract: "Contract", token: "Token", wallet: "Wallet", chain: "Chain", subject: "App", unknown: "", nobody: "" };

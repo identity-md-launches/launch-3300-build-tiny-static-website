@@ -8,8 +8,8 @@ import type { AskCall, Fact } from "./page";
 
 /** Public RPCs that answer eth_call from a browser without a key, by chain id. */
 export const ASK_RPCS: Record<number, string[]> = {
-  1: ["https://ethereum-rpc.publicnode.com", "https://eth.llamarpc.com"],
-  8453: ["https://mainnet.base.org", "https://base-rpc.publicnode.com"],
+  1: ["https://ethereum-rpc.publicnode.com", "https://eth.llamarpc.com", "https://eth.drpc.org", "https://1rpc.io/eth"],
+  8453: ["https://mainnet.base.org", "https://base-rpc.publicnode.com", "https://base.drpc.org", "https://1rpc.io/base"],
   10: ["https://mainnet.optimism.io", "https://optimism-rpc.publicnode.com"],
   42161: ["https://arb1.arbitrum.io/rpc", "https://arbitrum-one-rpc.publicnode.com"],
   137: ["https://polygon-rpc.com", "https://polygon-bor-rpc.publicnode.com"],

@@ -116,9 +116,13 @@ export function goodFromChecklist(rows: CheckRow[] | undefined): GoodToKnow[] {
 
 /* ---------- Latest activity: eth_getLogs from the visitor's browser ---------- */
 
-export const ACTIVITY_LIMIT = 10;
+/** The reader stops at 20 events, at the page's start_block, or after 20 requests, whichever comes first. */
+export const ACTIVITY_LIMIT = 20;
 export const ACTIVITY_MAX_REQUESTS = 20;
-export const ACTIVITY_CHUNK = 5_000;
+/** Events are asked for in windows of at most 2,000 blocks, newest first: public nodes refuse one query over the whole history. */
+export const ACTIVITY_CHUNK = 2_000;
+/** What Latest activity says when every public node failed: never a raw error. */
+export const ACTIVITY_FAILED = "Could not load activity right now.";
 
 export interface ActivityRow {
   key: string;
@@ -196,8 +200,8 @@ interface RawLog {
 
 const isRangeError = (msg: string) => /range|too many|limit|exceed|10000|block/i.test(msg);
 
-/** At most this many POSTs for one call, endpoint fallbacks included. */
-export const ACTIVITY_CALL_POSTS = 3;
+/** At most this many POSTs for one call, endpoint fallbacks included: each public node of the chain is tried in turn. */
+export const ACTIVITY_CALL_POSTS = 4;
 
 interface ChainScan {
   chainId: number;
@@ -283,7 +287,7 @@ export async function scanActivity(
         to: latest,
         floor,
         span: ACTIVITY_CHUNK,
-        maxSpan: 50_000,
+        maxSpan: ACTIVITY_CHUNK,
         /** The floor was read. */
         reached: false,
         /** Stopped: floor reached, a failure, or its next block is older than the tenth row. */
@@ -351,7 +355,7 @@ export async function scanActivity(
       }
       if (from <= c.floor) c.reached = c.done = true;
       c.to = from - 1;
-      // Few results: widen the next chunk, up to 50,000 blocks or the last range that was refused.
+      // Few results: widen the next window again, never past 2,000 blocks or the last range that was refused.
       if (!found) c.span = Math.min(c.maxSpan, c.span * 2);
       return true;
     }

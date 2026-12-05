@@ -1,3 +1,4 @@
+import { pageLine } from "./facts";
 import { PicturesOffer, PicturesPrice } from "./Pictures";
 import { PICTURES_EVENT } from "./research";
 import { PICTURES } from "./requests/pictures";
@@ -1256,7 +1257,7 @@ export default function App() {
       </header>
       <main id="root-main" tabIndex={-1}>
         {route.map ? (
-          <MapView loading={busy || activity.loading || activity.items === null} pages={graphPages(subjects.map((s) => ({ id: s.id, name: s.name ?? s.id, graph: s.graph, ...(s.oneLine ? { oneLine: s.oneLine } : {}) })))} focus={route.map.focus} sample={route.map.sample} />
+          <MapView loading={busy || activity.loading || activity.items === null} pages={graphPages(subjects.map((s) => ({ id: s.id, name: s.name ?? s.id, graph: s.graph, oneLine: pageLine(s.id, s.oneLine) })))} focus={route.map.focus} sample={route.map.sample} />
         ) : route.docs ? (
           <Docs quote={rebuildQuote} example={example} digests={digests} logos={logos} />
         ) : route.contributors ? (

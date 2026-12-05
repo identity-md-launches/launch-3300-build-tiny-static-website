@@ -15,8 +15,9 @@ import { SubjectLogo } from "./Logo";
 import { KindIcon, ToneMark } from "./KindIcon";
 import imdLogo from "./assets/imd-logo.png";
 import { HOME_BY, HOME_HEADING, HOME_SUBTITLE } from "./config";
-import { CardRowsContext } from "./HomeViews";
+import { CardRowsContext, GraphNamesContext } from "./HomeViews";
 import { graphPages } from "./model";
+import { needsRebuildOf } from "./facts";
 import { buildsOn } from "./graph";
 import { AppRow, AppsSwitch, BuiltOnCards, categoryCounts, homeSections, liveCategory, RecentCard, sharedThings, useHashLogos, useHomeView, type SharedThing } from "./HomeViews";
 import type { Category } from "./page";
@@ -509,10 +510,13 @@ export function Home({ items, error, loading, retrying, cached, digests, logos, 
   };
   const [limit, setLimit] = useState(PAGE_ROWS);
   const facts = useMemo(() => rowFacts(items ?? [], digests), [items, digests]);
-  const needs = all.filter((s) => s.outdated).length;
+  // The graph pages Built on is named from: the same pages the side column reads (src/facts.ts builtOnOf).
+  const graphNames = useMemo(() => graphPages(all), [all]);
+  // "Needs a rebuild": one meaning, worked out once (src/facts.ts); the chip and the filter's number both use it.
+  const needs = all.filter(needsRebuildOf).length;
   const savedRows = all.filter((s) => saved.includes(s.id)).length;
   const [cat, setCat] = useState<Category | null>(null);
-  const filteredAll = all.filter((s) => (matchesNameOrDomain(s, q) || !!tokenMatch(s, q)) && (view === "all" || (view === "stale" ? !!s.outdated : saved.includes(s.id))));
+  const filteredAll = all.filter((s) => (matchesNameOrDomain(s, q) || !!tokenMatch(s, q)) && (view === "all" || (view === "stale" ? needsRebuildOf(s) : saved.includes(s.id))));
   // The chips count the projects the search and the filter buttons leave; a chip then filters both views.
   // A search that leaves no project in the chosen category clears it: its matches then show under All.
   const liveCat = liveCategory(filteredAll, cat);
@@ -522,9 +526,9 @@ export function Home({ items, error, loading, retrying, cached, digests, logos, 
   const filtered = liveCat ? filteredAll.filter((s) => s.category === liveCat) : filteredAll;
   // Used by on each card: how many other pages build on it (built_on links to it or its things, src/graph.ts).
   const usedCounts = useMemo(() => {
-    const pages = graphPages(all);
+    const pages = graphNames;
     return { counts: new Map(all.map((s) => [s.id, buildsOn(s.id, pages).length] as const)), counting: busy || (reading?.size ?? 0) > 0 };
-  }, [all, busy, reading]);
+  }, [all, graphNames, busy, reading]);
   // Used by is hidden while every value is 0 (revision 47).
   const showUsed = [...usedCounts.counts.values()].some((n) => n > 0);
   const shown = sortProjects(filtered, sort, facts);
@@ -658,6 +662,7 @@ export function Home({ items, error, loading, retrying, cached, digests, logos, 
   const offerName = offer ? (offer.kind === "domain" ? offer.domain : offer.address) : "";
 
   return (
+    <GraphNamesContext.Provider value={graphNames}>
     <section className="tab home" aria-labelledby="home-title">
       <div className="hero">
         <h1 id="home-title" tabIndex={-1}>{HOME_HEADING}</h1>
@@ -719,6 +724,8 @@ export function Home({ items, error, loading, retrying, cached, digests, logos, 
       <div className="home-list home-sec">
         <div className="apps-head">
           <h2 className="list-title" id="apps-title">Apps</h2>
+          {/* The search note sits on the Apps line, so a match keeps the 16 px under the toolbar (clean-up pass, item 4). */}
+          {items !== null && all.length > 0 && shownBuilt.length > 0 && <p className="small list-note" aria-live="polite">{onlyStale && pendingReads ? "Checking which pages need a rebuild…" : listNote(shownBuilt.length, all.length, q.trim(), onlyStale)}</p>}
           {items !== null && all.length > 0 && <p className="totals-line num quiet small" aria-live="polite">{countsReady ? <TotalsLine text={totalsText(all)} /> : someCounts ? <TotalsLine text={`About ${totalsText(all)}`} /> : `${plural(all.length, "app")}.`}</p>}
         </div>
         {error && items !== null && (
@@ -750,7 +757,6 @@ export function Home({ items, error, loading, retrying, cached, digests, logos, 
             )}
             {shownBuilt.length ? (
               <>
-                <p className="small list-note" aria-live="polite">{onlyStale && pendingReads ? "Checking which pages need a rebuild…" : listNote(shownBuilt.length, all.length, q.trim(), onlyStale)}</p>
                 {homeView === "cards" ? (
                   <ul className="rcards">
                     {shownBuilt.slice(0, limit).map((s) => (
@@ -811,5 +817,6 @@ export function Home({ items, error, loading, retrying, cached, digests, logos, 
       {/* Below the list (revision 47, item 9): the Apps line comes 48 px under the search. */}
       <BuiltOnCards things={shared} picked={builtOn?.id ?? null} pick={(t) => { setBuiltOn(t); setLimit(PAGE_ROWS); if (t) document.getElementById("apps-title")?.scrollIntoView({ block: "start" }); }} />
     </section>
+    </GraphNamesContext.Provider>
   );
 }
