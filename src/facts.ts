@@ -4,10 +4,10 @@
  * fields (src/model.ts cardOf), and the Home card, the Table row, the page's side column and the map all call these
  * functions. No view formats these values itself. Pure, for tests.
  */
-import { ANSWER_KEYS, isNotChecked, ownIds, pageOfId, type GraphPage } from "./graph";
+import { ANSWER_KEYS, isNotChecked, nameOf, ownIds, type GraphPage } from "./graph";
 import { statusText, unreadableText, type SubjectSummary } from "./model";
 import type { Page } from "./page";
-import { cutShort, shortAddress } from "./product";
+import { cutShort } from "./product";
 import { resultNamesOf } from "./requests";
 
 export type AnswerKey = (typeof ANSWER_KEYS)[number];
@@ -15,8 +15,8 @@ export type AnswerKey = (typeof ANSWER_KEYS)[number];
 /** What the functions below read: a Home summary, or the same fields worked out from an open page (factsOfPage). */
 export type FactsSource = Pick<SubjectSummary, "id" | "hasPage" | "oneLine" | "glance" | "graph" | "shot" | "logo"> & Partial<Pick<SubjectSummary, "unread" | "unreadable" | "status">>;
 
-/** Graph pages other apps contribute: only their id, name, links and contracts are read (names of what is built on). */
-export type GraphNames = Pick<GraphPage, "id" | "name" | "links" | "contracts">[];
+/** Graph pages other apps contribute: their id, name, links, contracts and things (names of what is built on). */
+export type GraphNames = (Pick<GraphPage, "id" | "name" | "links" | "contracts"> & Partial<Pick<GraphPage, "things">>)[];
 
 /* ---------- In charge ---------- */
 
@@ -42,7 +42,8 @@ export function builtOnLinkNames(me: Pick<GraphPage, "id" | "links" | "contracts
   const out: string[] = [];
   for (const l of me.links) {
     if (l.type !== "built_on" || !own.has(l.from) || own.has(l.to)) continue;
-    const name = me.things.find((t) => t.id === l.to)?.name || pageOfId(l.to, graph as GraphPage[])?.name || shortAddress(l.to.split(":").pop() ?? l.to);
+    // The same name the map gives this dependency's box (src/graph.ts nameOf), whichever app points at it.
+    const name = nameOf(l.to, me.things, graph.some((p) => p.id === me.id) ? graph : [...graph, { ...me, name: me.id }]);
     if (!out.includes(name)) out.push(name);
   }
   return out;

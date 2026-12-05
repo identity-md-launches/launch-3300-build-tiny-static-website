@@ -296,9 +296,6 @@ interface RawLog {
   logIndex: string;
 }
 
-/** At most this many POSTs for one call, endpoint fallbacks included: each public node of the chain is tried in turn. */
-export const ACTIVITY_CALL_POSTS = 5;
-
 interface ChainScan {
   chainId: number;
   bySel: Map<string, { e: ActivityEvent; abi: AbiEvent }[]>;
@@ -338,12 +335,12 @@ export async function scanActivity(
   const budget: LogBudget = { left: ACTIVITY_MAX_REQUESTS, sent: 0 };
   const nodes: NodeState = { good: new Map(), limits: new Map() };
   /**
-   * One call. It may spend at most `budget.left - keep` POSTs (and at most ACTIVITY_CALL_POSTS, so one endpoint
-   * fallback chain cannot use the others' share): the POSTs kept back are other chains' reserved first reads. Every
+   * One call. It may spend at most `budget.left - keep` POSTs, so every public node of the chain is tried in turn while
+   * requests are left: the POSTs kept back are other chains' reserved first reads. Every
    * POST, fallbacks included, is charged; a custom rpc that charges nothing is charged one.
    */
   const call = async (chainId: number, method: string, params: unknown[], keep = 0) => {
-    const sub: LogBudget = { left: Math.min(ACTIVITY_CALL_POSTS, budget.left - keep), sent: 0, nodes };
+    const sub: LogBudget = { left: budget.left - keep, sent: 0, nodes };
     if (sub.left <= 0) throw new BudgetSpent();
     try {
       return await rpc(chainId, method, params, sub);

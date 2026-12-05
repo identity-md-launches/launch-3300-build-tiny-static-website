@@ -2,19 +2,22 @@
  * Clean-up pass (rule R1, items 2, 3, 5, 6, 8 and 10). tests/fixtures/pages.json holds every stored page: the page each
  * subject on the record shows, as the site reads it (written with the site's own reader on 2026-12-05; nine subjects).
  */
+import "./mini-dom";
 import "./legacy-gate";
 import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { answeredOf, appFacts, declaredShots, factsSourceOfPage, firstUsable, needsRebuildOf, pictureLogoOf, pictureOf, readFirstUsable, shownSlots, usableUrlOf } from "../src/facts";
+import { answeredOf, appFacts, factsSourceOfPage, firstUsable, needsRebuildOf, pictureLogoOf, pictureOf, readFirstUsable } from "../src/facts";
 import { splitDigests } from "../src/digest";
 import { AppRow, GraphNamesContext, RecentCard } from "../src/HomeViews";
 import { cardOf, graphPages, type RecordModel, type SubjectSummary } from "../src/model";
 import type { Page } from "../src/page";
 import { ACTIVITY_CHUNK, ACTIVITY_FAILED, ACTIVITY_MAX_REQUESTS, ACTIVITY_TIMEOUT, activityRpcs, parseActivity, publicRpc, scanActivity, type ActivityEvent } from "../src/product";
 import { toEventSelector } from "viem";
-import { ProductHeader, SideColumn } from "../src/ProductPage";
+import { ProductHeader, ShotRow, SideColumn } from "../src/ProductPage";
+import { mount, until } from "./mini-dom";
+import { layoutMap, LINK_TYPES } from "../src/graph";
 import { PAGE_BROKEN } from "../src/research";
 import { ACTIONS } from "../src/config";
 import { isFailedPage, readQuickPage } from "../src/useActivity";
@@ -56,10 +59,52 @@ function readerFor(id: string, slots: number[]) {
   };
 }
 
-/** The card as RecentCard renders it, with the screenshot its own reader (readFirstUsable over pictureOf) picks. */
-async function cardShows(s: SubjectSummary, read: (slot: number) => Promise<{ url: string | null; width?: number; height?: number }>) {
-  const got = await readFirstUsable(pictureOf(s).slots, read);
-  const h = inCtx(createElement(RecentCard, { s, items: null, shot: got?.url ?? null }));
+type ShotReader = (slot: number) => Promise<{ url: string | null; width?: number; height?: number }>;
+/**
+ * The artifact reader every screenshot goes through (src/api.ts fetchShot), mocked: the card's own reader
+ * (useCardShot) and the page's screenshot row (ShotRow) both read through it, so the test sees what they choose.
+ */
+const shots = vi.hoisted(() => ({ read: null as null | ((slot: number) => Promise<unknown>), pending: 0, calls: 0 }));
+vi.mock("../src/api", async (orig) => {
+  const real = await orig<typeof import("../src/api")>();
+  return {
+    ...real,
+    fetchShot: async (_r: unknown, _c: unknown, _job: unknown, slot: number) => {
+      shots.calls++;
+      shots.pending++;
+      try {
+        return await shots.read!(slot);
+      } finally {
+        shots.pending--;
+      }
+    },
+  };
+});
+/** The page job as the activity list holds it once its result is in: what the card and the screenshot row read. */
+const activityOf = (x: Stored) => ({ req: { ...x.latest.req, subject: x.id }, completion: { requestId: x.latest.req.requestId }, jobId: `job-${x.id}` });
+
+/** Mounts a component with the given screenshot reader, waits until its reads finish and its markup settles. */
+async function shown(el: ReturnType<typeof createElement>, read: ShotReader) {
+  shots.read = read;
+  shots.calls = 0;
+  const v = await mount(createElement(GraphNamesContext.Provider, { value: graph }, el));
+  let last = "";
+  let still = 0;
+  await until(() => {
+    const h = v.html();
+    still = shots.pending === 0 && h === last ? still + 1 : 0;
+    last = h;
+    return still >= 4;
+  });
+  const h = v.html();
+  v.unmount();
+  return h;
+}
+
+/** The card as RecentCard renders it after its own screenshot reads (useCardShot through fetchShot). */
+async function cardShows(s: SubjectSummary, read: ShotReader, x?: Stored) {
+  const item = x ?? stored.find((y) => y.id === s.id)!;
+  const h = await shown(createElement("ul", null, createElement(RecentCard, { s, items: [activityOf(item)] as never })), read);
   const p = (cls: string, label: string) => {
     const v = new RegExp(`<p class="${cls}">(.*?)</p>`).exec(h)?.[1];
     return v ? text(v).replace(new RegExp(`^${label}: `), "") : "";
@@ -72,8 +117,8 @@ function rowShows(s: SubjectSummary) {
   const dash = (v: string) => (v === "–" ? "" : v);
   return { inCharge: dash(cells[1]!), builtOn: dash(cells[2]!), flag: h.includes("Needs a rebuild"), logo: logoSrc(h) };
 }
-/** The page as Record's Overview renders it: one appFacts for the header and the side column, and the screenshot row's pick. */
-async function pageShows(x: Stored, read: (slot: number) => Promise<{ url: string | null; width?: number; height?: number }>) {
+/** The page as Record's Overview renders it: one appFacts for the header and the side column, and the screenshot row as mounted. */
+async function pageShows(x: Stored, read: ShotReader) {
   const me = graph.find((p) => p.id === x.id) ?? null;
   const m = { subject: { id: x.id }, sections: [], page: x.page } as unknown as RecordModel;
   const facts = appFacts(factsSourceOfPage(x.id, x.page, cardOf(x.page, x.latest as never, x.pics as never), pictureLogoOf(x.page, latestOf(x), x.pics as never).url), graph);
@@ -81,12 +126,10 @@ async function pageShows(x: Stored, read: (slot: number) => Promise<{ url: strin
   const head = renderToStaticMarkup(createElement(ProductHeader, { m, name: x.page.name || x.id, latest: undefined, logo: facts.picture.logo }));
   const dd = (k: string) => text((new RegExp(`<dt>${k}</dt><dd[^>]*>(.*?)</dd>`).exec(side)?.[1] ?? "").replace(/<span class="side-sub">.*?<\/span>/, ""));
   const nc = (v: string) => (v === "Not checked yet" ? "" : v);
-  // The screenshot row: every listed slot read (ShotRow), each kept only when usable, the first shown leads.
-  const listed = declaredShots(x.page.screenshots, x.latest.req.kind);
-  const urls = new Map<number, string | null>();
-  for (const sh of listed) urls.set(sh.slot, await read(sh.slot).then((r) => usableUrlOf({ slot: sh.slot, ...r }), () => null));
-  const lead = shownSlots(listed, urls)[0];
-  return { inCharge: nc(dd("In charge")), builtOn: nc(dd("Built on")), flag: side.includes("Needs a rebuild"), shot: lead ? urls.get(lead.slot)! : null, logo: logoSrc(head) };
+  // The screenshot row, mounted: it reads every listed slot through fetchShot and leads with the first usable one.
+  const row = await shown(createElement(ShotRow, { m, latest: activityOf(x) as never, name: x.page.name || x.id }), read);
+  const lead = unescape(/<ul class="shot-row">.*?<img src="([^"]*)"/.exec(row)?.[1] ?? "") || null;
+  return { inCharge: nc(dd("In charge")), builtOn: nc(dd("Built on")), flag: side.includes("Needs a rebuild"), shot: lead, logo: logoSrc(head) };
 }
 
 describe("R1 / item 10: every stored page shows the same values on its card, its Table row and its page", () => {
@@ -153,6 +196,30 @@ describe("R1 / item 10: every stored page shows the same values on its card, its
     expect(rowShows(summaryOf(x)).builtOn).not.toBe("");
     expect(rowShows(summaryOf(x)).builtOn).toBe(page.builtOn);
     expect((await cardShows(summaryOf(x), async () => ({ url: null }))).builtOn).toBe(page.builtOn);
+  });
+  it("R1: each Built on name is the name of the box its built_on edge reaches on the map", () => {
+    const map = layoutMap(graph, new Set(LINK_TYPES));
+    const nameOfBox = new Map(map.boxes.map((b) => [b.key, b.name]));
+    let checked = 0;
+    for (const s of summaries) {
+      const names = appFacts(s, graph).builtOn;
+      const self = map.boxes.find((b) => b.subject === s.id);
+      if (!self) continue;
+      const reached = map.edges.filter((e) => e.type === "built_on" && e.from === self.key).map((e) => nameOfBox.get(e.to));
+      for (const n of reached) expect(names).toContain(n);
+      checked += reached.length;
+      // The page's own graph, in any order, gives the same names.
+      expect(appFacts(s, [...graph].reverse()).builtOn).toEqual(names);
+    }
+    expect(checked).toBeGreaterThan(0);
+    // fivewords and changeme point at the same Intake contract: one name for it on both, as on the map's one box.
+    const intake = "eip155:1:0xa43e6f75ee006411f79ac1c84120606c2330de82";
+    const box = map.boxes.filter((b) => b.id === intake);
+    expect(box.length).toBe(1);
+    for (const id of ["changeme.imd.site", "fivewords.imd.site"]) {
+      const s = summaries.find((y) => y.id === id);
+      if (s) expect(appFacts(s, graph).builtOn).toContain(box[0]!.name);
+    }
   });
   it("no view formats these values itself", () => {
     const home = readFileSync("src/HomeViews.tsx", "utf8");
@@ -245,6 +312,30 @@ describe("item 8: Latest activity reads in windows of at most 2,000 blocks", () 
       expect(r.error).toBeNull();
       expect(seen.some((u) => u.includes("mevblocker"))).toBe(true);
       expect(r.requests).toBeLessThanOrEqual(ACTIVITY_MAX_REQUESTS);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+  it("tries every configured Ethereum node: only the sixth can read the window", async () => {
+    const nodes = activityRpcs(1);
+    expect(nodes.length).toBeGreaterThanOrEqual(6);
+    const last = nodes[nodes.length - 1]!;
+    const posts: { url: string; method: string }[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init: { body: string }) => {
+      const body = JSON.parse(init.body);
+      posts.push({ url, method: body.method });
+      if (url !== last) return new Response("Forbidden", { status: 403 });
+      return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: body.method === "eth_blockNumber" ? "0x1388" : [] }));
+    }));
+    try {
+      const r = await scanActivity([e], 5_000, publicRpc, 1);
+      expect(r.error).toBeNull();
+      expect(r.reachedStart).toBe(true);
+      const heads = posts.filter((p) => p.method === "eth_blockNumber");
+      expect(heads.map((p) => p.url)).toEqual(nodes);
+      // The node that answered is asked first for the logs: one read of the one block from start_block to the head.
+      expect(posts.filter((p) => p.method === "eth_getLogs").map((p) => p.url)).toEqual([last]);
+      expect(r.requests).toBe(nodes.length + 1);
     } finally {
       vi.unstubAllGlobals();
     }

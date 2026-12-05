@@ -291,9 +291,19 @@ export function pagesPointingAt(id: string, pages: GraphPage[]): GraphPage[] {
 }
 
 /** The name to show for an id: the page's thing, another page's thing, the page it is, else the short id. */
-export function nameOf(id: string, own: Thing[], pages: GraphPage[]): string {
-  return own.find((t) => t.id === id)?.name ?? pageOfId(id, pages)?.name ?? pages.flatMap((p) => p.things).find((t) => t.id === id)?.name ?? shortId(id);
+export function nameOf(id: string, own: Thing[], pages: NamePage[]): string {
+  // One name per id, whichever app asks (clean-up pass, R1): the card, the Table row, the side column (appFacts, through
+  // builtOnLinkNames) and the map's box all read it here. The order of `pages` never changes the answer.
+  const subject = pages.find((p) => graphIdOf(p.id) === id);
+  if (subject) return subject.name;
+  const byId = [...pages].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const owners = byId.filter((p) => ownIds(p).has(id));
+  const thingName = (list: NamePage[]) => list.map((p) => (p.things ?? []).find((t) => t.id === id)?.name).find((n) => !!n);
+  return thingName(owners) ?? thingName(byId) ?? own.find((t) => t.id === id)?.name ?? owners[0]?.name ?? shortId(id);
 }
+
+/** What nameOf reads of a page: its id, name, links, contracts and, when known, its things. */
+export type NamePage = Pick<GraphPage, "id" | "name" | "links" | "contracts"> & Partial<Pick<GraphPage, "things">>;
 
 /** Connections rows with links, in order: each entry the far end of a link from this subject or its own things. */
 export function connectionRows(p: GraphPage, pages: GraphPage[]): { title: string; entries: { id: string; name: string; type: LinkType; line: string; page?: GraphPage }[] }[] {

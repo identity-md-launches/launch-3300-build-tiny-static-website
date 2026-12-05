@@ -45,94 +45,95 @@ the export works under an IPFS gateway subpath or an ENS name. Routing is by has
 
 ## Clean-up pass: published build (current)
 
-**Build.** The committed `dist/` was built with `npm run build` (`tsc --noEmit`, then `vite build`, Node 24.21.0) after
-this revision's last source change. It sits on top of commit `aab8840`, and its commit is the one this revision is
-submitted as. `dist/index.html` loads `./assets/index-BUIBqNEc.js` (SHA-256 `80157ce5fd19e0ffa4ba8277bfd75f65de59839d38f580ab75491d108c10dafb`, 1,157.92 kB) and
-`./assets/index-BKQ5RHmg.css`. On demand it also loads `walletRuntime-C8FroyHa.js` and `ccip-8btk9cno.js`. All asset URLs are relative.
-https://swarmpedia.imd.site was still serving the previous job's export (`index-dyrMkUDA.js`, from `353f005`) when
-this was written. The plane pins and names this export only after the job is done, so no measurement below comes from
-the public URL. They were all taken on this `dist/`, served as static files.
+**Build.** The committed `dist/` was built from this revision's final source, after its last source change, with
+`tsc --noEmit` and then `vite build` (Node 24.21.0). This machine caps memory at 1.5 GB, so `npm run build` was killed
+(exit 137) while rendering chunks. The build that ships ran `vite build` with `NODE_OPTIONS=--max-old-space-size=950`
+and an extra config file kept in `test/scratch/` (not submitted). That file merges `vite.config.ts` unchanged and only
+turns off the gzip size report and runs one file operation at a time. Neither setting changes the output.
 
-**Deep character count.** I counted it with the shipped `rebuildAsk` (`src/App.tsx`), with an empty prior, a first
-page, Deep and no links. The objective is **1,145 characters**, both for a 1-character subject and for the 100-character
-subject `'a'.repeat(47)+'.'+'b'.repeat(30)+'.compute.amazonaws.com'`. The subject goes in the request tag, not in the
-objective text. The goal limit is 3,000 and the site's budget is 2,800. The 1,424 and 1,548 figures further down come
-from older builds.
+**Build commit.** The source and this export are in **the commit this revision is submitted as**. Its parent is
+`2ecd5298dd7b9a7661d9ef9139a3f6d487e42640`. A commit cannot contain its own hash, so the README names it by content
+instead. In that commit, `git rev-parse <commit>:dist` is `509d3363387753a2029d95bf5e9d3df2c2cc0d59` and
+`git rev-parse <commit>:src` is `bd66caadf6767e47abd9d16604407d269ea2b631`. Those are the Git tree ids of exactly this
+`dist/` and `src/`. `dist/index.html` loads `./assets/index-ByWv7u8B.js` (SHA-256
+`c1ea5f966b0585777c6948540f68eeaa102eb54203d44bcc78c5827781c35aa9`, 1,158,006 bytes) and `./assets/index-BKQ5RHmg.css`
+(SHA-256 `6b35c7a390ed2867dd8c34ce9557e80546ce90653415f5dd35f0e58d4cf78d55`, byte-for-byte the CSS of the previous
+build). It also loads `walletRuntime-Dm49uMOR.js` and `ccip-LxmgAAzb.js` when they are needed. All asset URLs are
+relative. The plane pins and names this export only after the job is done, so nothing below was measured on the public URL.
 
-**Item 11: measured on this build** (Playwright, Chromium headless shell 1248, 1280×900 and 390×900, script
-`test/scratch/measure.mjs`, which is not submitted). Record reads went to the live public addresses through
-`tests/browser/harness.mjs`. For the run below, Ethereum JSON-RPC calls were relayed to a paid read-only Ethereum
-endpoint on the build machine. The "Latest activity" run was repeated without that relay, so the calls went to the
-public nodes themselves.
+**Deep character count.** I counted it with the shipped `rebuildAsk` (`src/App.tsx`). The inputs were an empty prior
+(`{files:[],answers:[]}`), a first page, Deep and no links. The objective is **1,129 characters** for the 1-character
+subject `x`. For the 100-character subject `'a'.repeat(47)+'.'+'b'.repeat(30)+'.compute.amazonaws.com'` it is
+**1,327 characters**. The subject id appears twice in the objective: in line 1, `Swarmpedia rec-test-1 add <subject>`,
+and in line 3, `Write the Swarmpedia page for <subject>`. So each extra character of the id adds two characters
+(1,129 + 2 × 99 = 1,327). The goal limit is 3,000 and the site's budget is 2,800. The 1,145, 1,424 and 1,548 figures
+in older sections are wrong or come from older builds.
 
-Each row shows the values on the card at 1280. "Table" and "Page" say whether the Table row and the page's side column
-show the same three values. The last column says whether all three surfaces agree at both 1280 and 390.
+**Item 11 on this build.** Chromium cannot start on this machine (`chrome-headless-shell: error while loading shared
+libraries: libglib-2.0.so.0`), so no browser measurement was taken in this revision. The values below come from the
+production components (`RecentCard`, `AppRow`, `SideColumn`), rendered from the nine stored pages with the same Home
+graph. That is the code this bundle was built from. Card text, row text and the side column do not depend on screen
+width. The same nine rows are asserted for every stored page in `tests/cleanup.test.ts`.
 
-| App | In charge (card) | Built on (card) | Needs a rebuild (card) | Table | Page | Same at 1280 and 390 |
-| --- | --- | --- | --- | --- | --- | --- |
-| changeme | Fixed contract; separate service controls | Ethereum, IMD Intake, IMD | no | same | same | yes |
-| fivewords | Nobody can change the collection’s rules. | Ethereum, Identity MD Intake | no | same | same | yes |
-| IMD (Identity.md) | – | – | yes | same | same | yes |
-| Tacit | – | – | yes | same | same | yes |
-| Nous Research | – | – | yes | same | same | yes |
-| Zora | – | – | yes | same | same | yes |
-| Uniswap | – | – | yes | same | same | yes |
-| Ethereum Name Service (ENS) | – | – | yes | same | same | yes |
-| imdUSD / INFER Protocol | – | – | yes | same | same | yes |
+| App | In charge (card / table / page) | Built on (card / table / page) | Needs a rebuild (card / table / page) | All three agree |
+| --- | --- | --- | --- | --- |
+| changeme | Fixed contract; separate service controls (all three) | Ethereum, IMD Intake, IMD (all three) | no / no / no | yes |
+| fivewords | Nobody can change the collection’s rules. (all three) | Ethereum, IMD Intake (all three) | no / no / no | yes |
+| IMD (Identity.md) | – / – / – | – / – / – | yes / yes / yes | yes |
+| Tacit | – / – / – | – / – / – | yes / yes / yes | yes |
+| Nous Research | – / – / – | – / – / – | yes / yes / yes | yes |
+| Zora | – / – / – | – / – / – | yes / yes / yes | yes |
+| Uniswap | – / – / – | – / – / – | yes / yes / yes | yes |
+| Ethereum Name Service (ENS) | – / – / – | – / – / – | yes / yes / yes | yes |
+| imdUSD / INFER Protocol | – / – / – | – / – / – | yes / yes / yes | yes |
 
-The "Needs a rebuild" filter reads **7** at 1280 and **7** at 390. Seven cards, seven Table rows and seven project
-pages carry the chip. The two complete pages (changeme, fivewords) carry none.
+fivewords now reads "Ethereum, IMD Intake". The map has one box for the Intake contract
+(`eip155:1:0xa43e…de82`) and labels it "IMD Intake", so the map and all three app views now show the same label (see
+the fixes below). The "Needs a rebuild" count is 7, and seven cards, seven rows and seven side columns carry the chip.
 
 | Measure | 1280 | 390 |
 | --- | --- | --- |
-| Toolbar bottom to first card, no search / search "changeme" | 16 px / 16 px | 16 px / 16 px |
-| Toolbar bottom to table box, no search / search "changeme" | 16 px / 16 px | 16 px / 16 px |
-| Page width (no sideways scroll) | 1280 | 390 |
-| Script errors | none | none |
-| Latest activity on `/#/s/changeme.imd.site` | Events, newest first: "Batch 3 became version 3. 1 day ago · Transaction", "pegzeus.eth added wish 4 to batch 3. 1 day ago", "Batch 2 became version 2. 2 days ago" and older ones. eth_getLogs went to ethereum-rpc.publicnode.com in 2,000-block windows. | the same list |
+| Toolbar bottom to first card / table box, no search and search "changeme" | 16 px (carried over, see note) | 16 px (carried over) |
+| Latest activity on `/#/s/changeme.imd.site` | Read in node by the shipped `scanActivity` against the live public nodes, with changeme's stored events and `start_block` 26,547,643. It used 13 requests, raised no error and reached `start_block`. It found 7 events, newest first, beginning with "Batch {round} became version {version}." (round 3, version 3) at block 26,557,423. | same reader, not width-dependent |
 
-Latest activity showed the same list both with and without the relay. The harness turns a node's HTTP error into a
-JSON-RPC error, so a real HTTP 403 or a timeout from a public node was not reproduced in the browser. That sequence is
-covered by the unit test below instead.
+The 16 px gaps were measured in Chromium on the previous build. Its stylesheet is byte-for-byte the one this build
+ships (same SHA-256), and this revision changed no markup around the toolbar. They were not measured again here.
 
 ### Review findings fixed in this revision
 
-- **Latest activity** (`src/product.ts` `publicRpc`, `scanActivity`). A node's JSON-RPC error is now read from 4xx and
-  5xx bodies too. A range refusal from any node is kept, with the limit it names (dRPC: 100 blocks), even when the last
-  node fails for another reason. That window is read again at that width, then the reader goes back to 2,000-block
-  windows. A node that said it allows less than the window is skipped. Each node gets 6 s (`ACTIVITY_TIMEOUT`). For
-  Ethereum the nodes are PublicNode, then the Intake's own nodes (Tenderly, MEV Blocker), then LlamaRPC, dRPC and 1RPC,
-  at most 5 per call. Every attempt counts against the 20 requests. A partly read result now shows only the chain and
-  Try again; the node's error goes to the console (`src/ProductPage.tsx`).
-- **Quick page with `{}`** (`src/useActivity.ts` `readQuickPage`). A single job's page file gets the same shape check
-  as a Deep page, after the one repair. JSON that parses but holds no page now gives the broken-data line with the
-  report link, and the last good page stays.
-- **Cached digests** (`src/facts.ts` `answeredOf`, `src/digest.ts` `splitDigests`). A stored digest whose glance does
-  not list its answers is no longer reused, so its page is read again and the flag comes from the actual answer keys.
-  While the answers are unknown, nothing is flagged and the filter shows its existing "still checking" state.
-- **Card Built on, page flag, one logo** (`src/HomeViews.tsx`, `src/ProductPage.tsx`, `src/Record.tsx`, `src/model.ts`).
-  Cards show "Built on: …" from `appFacts`. The side column shows the existing "Needs a rebuild" chip when
-  `facts.needsRebuild`. The logo comes from one function (`pictureLogoOf`), used by the Home summary (card and row) and
-  by the page header.
-- **Agreement test** (`tests/cleanup.test.ts`). For every stored page, the test renders the real card (`RecentCard`),
-  the real Table row (`AppRow`), the side column (`SideColumn`) and the page header (`ProductHeader`). It compares In
-  charge, Built on, the flag chip, the logo shown, and the card's screenshot against the screenshot row's first pick.
-  The screenshot reads are deterministic, and only the last listed slot is usable. Further tests cover the old-digest
-  case, Quick `{}`, and the review's refusal sequence: 403s, a 525, two stalled nodes and dRPC's 100-block refusal in
-  an HTTP 400 body.
+- **Deep count and build commit** (this README). The counts are now the measured 1,129 and 1,327. The subject is
+  explained as appearing twice. The build commit is named by its parent and by the tree ids of `dist/` and `src/`.
+- **Every Ethereum node is tried** (`src/product.ts` `scanActivity`). The per-call cap of five POSTs is gone, so a
+  call can try every node `activityRpcs` lists, in turn (PublicNode, Tenderly, MEV Blocker, LlamaRPC, dRPC, 1RPC).
+  It is still held to the shared 20-request budget, minus the requests kept back for other chains. New test: only
+  the sixth node (1RPC) answers. The test expects six head requests in order, one log read on 1RPC and no error. It
+  fails on the previous code.
+- **One name per dependency** (`src/graph.ts` `nameOf`, used by `src/facts.ts` `builtOnLinkNames`). The map's boxes
+  and every app's Built on (card, Table row, side column) now come from the same function. The order is: a subject
+  page with that id; then the name its owning page gives the thing; then the name any page gives it, with pages in id
+  order; then the shortened id. The result no longer depends on which app asks or on page order. New test: every
+  built_on edge on the map lands on a box whose name is in that app's Built on. It fails on the previous code.
+- **Agreement test mounts the real pictures** (`tests/cleanup.test.ts`, `tests/mini-dom.ts`). The card (`RecentCard`)
+  and the screenshot row (`ShotRow`) are now mounted with `react-dom/client` on a small DOM in `tests/mini-dom.ts`,
+  because jsdom is not a dependency. Both read through the same mocked artifact reader (`fetchShot`), the test waits
+  for those reads, and it compares the actual `<img src>` each one shows. The card no longer gets a screenshot passed
+  in. Two mutations were tried: the review's (ShotRow's img src set to `data:image/png;base64,d3Jvbmc=`) and the card's
+  img src set to a fixed URL. Each one makes two tests fail (imd.fun, and the usable-fourth case). The source was then
+  restored.
 
 ### Checks run after the last source change
 
 | Command | Result |
 | --- | --- |
-| `npm run build` (includes `tsc --noEmit`) | passed, no type errors |
-| `npx vitest run` | 57 files, 801 tests passed |
-| `node .imd/reads/skills/design-critic/scripts/taste.mjs --out test/scratch/taste` | 16 of 16 checks passed (render, layout, targets, contrast, type sizes, copy budget 45 words at 390 against a bar of 60, share tags) |
-| `test/scratch/measure.mjs` | the numbers in the tables above |
+| `npx tsc --noEmit` | passed, no type errors |
+| `npm run build` | killed by this machine's 1.5 GB memory cap (exit 137) while rendering chunks; `tsc` ran first and passed |
+| `vite build` with the heap and config described under **Build** | passed; this is the committed `dist/` |
+| `npx vitest run tests` | 57 files, 803 tests passed (a run that also picked up two scratch files reported 59 files, 806 tests) |
+| `node .imd/reads/skills/design-critic/scripts/taste.mjs --out test/scratch/taste` | did not run: Chromium cannot load `libglib-2.0.so.0` on this machine. The previous build passed all 16 checks, with the same stylesheet and the same markup. |
 
-Better Interface coverage in this pass: the card's "Built on" line reuses the existing `rcard-charge` style (14 px,
-grey label), and the side column's chip reuses `chip chip-quiet chip-rebuild`. No new tokens, sizes or text were added.
-The rendered checks above ran in Chromium only, not in WebKit or on real phones. No wallet was connected, no order was
+Better Interface coverage in this revision: no visible markup, tokens, sizes or text changed. The fixes are in data
+functions and tests. The rendered checks for accessibility, layout, colors and UI could not be repeated because there
+was no working browser, and no rendered observation is claimed for this build. No wallet was connected, no order was
 placed and no transaction was sent.
 
 ## Published build (revision 47, superseded)
