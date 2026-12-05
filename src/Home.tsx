@@ -716,17 +716,6 @@ export function Home({ items, error, loading, retrying, cached, digests, logos, 
 
       {bad && <p className="warn" role="status">“{bad}” is not a project id. Ids are a domain, such as imd.fun, or chain and contract, such as 1:0x….</p>}
 
-      {items !== null && recent.length > 0 && (
-        <section className="home-sec" aria-labelledby="recent-title">
-          <h2 id="recent-title">Recently updated</h2>
-          <ul className="rcards rcards-three">
-            {recent.map((s) => (
-              <RecentCard key={s.id} s={s} items={items} />
-            ))}
-          </ul>
-        </section>
-      )}
-
       <div className="home-list home-sec">
         <div className="apps-head">
           <h2 className="list-title" id="apps-title">Apps</h2>
@@ -773,7 +762,7 @@ export function Home({ items, error, loading, retrying, cached, digests, logos, 
                   <table className="tbl apps-tbl">
                     <thead>
                       <tr>
-                        <th scope="col">App</th>
+                        <th scope="col" className="app-col">App</th>
                         <th scope="col">In charge</th>
                         <th scope="col">Built on</th>
                         {showUsed && <th scope="col" className="num">Used by</th>}
@@ -806,6 +795,19 @@ export function Home({ items, error, loading, retrying, cached, digests, logos, 
           <p className="small" aria-live="polite">{q.trim() ? noMatchText(q) : "No projects yet. Add the first one with the box above."}</p>
         )}
       </div>
+      {/* Recently updated sits below the Apps list (revision 47, item 9), so Apps stays 48 px under the search however
+          many apps there are. Its three cards are still left out of Apps (homeSections). */}
+      {items !== null && recent.length > 0 && (
+        <section className="home-sec" aria-labelledby="recent-title">
+          <h2 id="recent-title">Recently updated</h2>
+          <ul className="rcards rcards-three">
+            {recent.map((s) => (
+              <RecentCard key={s.id} s={s} items={items} />
+            ))}
+          </ul>
+        </section>
+      )}
+
       {/* Below the list (revision 47, item 9): the Apps line comes 48 px under the search. */}
       <BuiltOnCards things={shared} picked={builtOn?.id ?? null} pick={(t) => { setBuiltOn(t); setLimit(PAGE_ROWS); if (t) document.getElementById("apps-title")?.scrollIntoView({ block: "start" }); }} />
     </section>

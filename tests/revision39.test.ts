@@ -20,7 +20,7 @@ describe("revision 39: instructions", () => {
     expect(cur).toContain("Write good_to_know: three to five short sentences a friend would want to hear before using the app");
     expect(cur).toContain("Also write start_block: the block the main contract was deployed in.");
     expect(cur).toContain("good_to_know[{text,tone,lines[]}], activity[{contract,event,text,line}], start_block");
-    expect(manifest.rebuild.file).toBe("rebuild-17570ef64f7b.txt"); // revision 47 (revision 43: rebuild-56dbc22743c3.txt)
+    expect(manifest.rebuild.file).toBe("rebuild-c65a812d7265.txt"); // revision 48 (rebuild-17570ef64f7b.txt still served) // revision 47 (revision 43: rebuild-56dbc22743c3.txt)
   });
   it("Home and header wording", () => {
     expect(HOME_HEADING).toBe("Discover onchain apps and understand how they work.");

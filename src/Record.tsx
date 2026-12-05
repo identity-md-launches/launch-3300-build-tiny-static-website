@@ -1438,6 +1438,8 @@ export function OverviewTab({ m, ui, items, subjects, chainError = null, retryin
   const picsShots = pics?.pictures?.screenshots ?? [];
   const shotM: RecordModel = page && picsShots.length ? { ...m, page: { ...page, screenshots: picsShots } } : m;
   const shotLatest = picsShots.length ? pics : latest;
+  // Whether the screenshot row ended up with a usable picture: a listed screenshot that fails its check counts as none.
+  const [shotsUsable, setShotsUsable] = useState(true);
   const headLatest = latest && pics?.logo ? { ...latest, logo: pics.logo } : latest ?? (pics?.logo ? pics : undefined);
   const keyFactsNode = useKeyFacts(m).rows.some((r) => !HOOD_ELSEWHERE.test(r.label.trim())) ? <KeyFacts m={m} ui={ui} exclude={HOOD_ELSEWHERE} bare /> : null;
   const moreFactsNode = keyFactsNode || page?.history?.length ? (
@@ -1548,9 +1550,9 @@ export function OverviewTab({ m, ui, items, subjects, chainError = null, retryin
             <PlainWords page={page} openLines={ui.openLines} />
             <GoodToKnowSection m={m} page={page} openLines={ui.openLines} />
           </div>
-          <SideColumn m={m} page={page} name={name} me={me} graph={graph} noPictures={!hasPictures(page, pics)} />
+          <SideColumn m={m} page={page} name={name} me={me} graph={graph} noPictures={!hasPictures(page, pics) || !shotsUsable} />
           <div className="pp-main pp-shots-wrap">
-            <ShotRow m={shotM} latest={shotLatest} name={name} />
+            <ShotRow m={shotM} latest={shotLatest} name={name} onUsable={setShotsUsable} />
           </div>
           <div className="pp-main pp-rest">
             <LatestActivity page={page} />

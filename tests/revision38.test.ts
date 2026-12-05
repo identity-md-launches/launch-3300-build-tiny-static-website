@@ -100,7 +100,7 @@ describe("deep research", () => {
     expect(b.objective).toContain(INSTRUCTIONS.rebuild.sha256);
     expect(b.objective).toContain("BEGIN PAGE JSON");
     expect(b.objective).toContain("END PAGE JSON");
-    expect(b.objective).toContain("artifacts/page.json");
+    expect(b.objective).not.toContain("artifacts/page.json"); // revision 48: a Deep run hands back only its write-up
   });
   it("its page objective is the standard one, and the gate accepts it like a job", () => {
     const b = deepBody(prior, subject, [], 0, { first: true });

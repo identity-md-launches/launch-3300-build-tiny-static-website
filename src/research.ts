@@ -175,8 +175,35 @@ export interface PicturesRead {
 export function newestPictures<T extends PicturesRead>(items: readonly T[] | null | undefined, subject: string): T | undefined {
   return (items ?? [])
     .filter((a) => a.req.kind === "pictures" && a.req.subject === subject && a.state === "completed" && !a.notRead && !!a.pictures && (a.pictures.screenshots.length > 0 || !!a.pictures.logo))
-    .sort((a, b) => (a.req.blockNumber === b.req.blockNumber ? (a.req.logIndex ?? 0) - (b.req.logIndex ?? 0) : a.req.blockNumber < b.req.blockNumber ? -1 : 1))
+    .sort(chainOrder)
     .at(-1);
+}
+
+type Ordered = { req: { blockNumber: bigint; logIndex?: number } };
+/** Chain order of two requests: block, then log index within the block. */
+export const chainOrder = (a: Ordered, b: Ordered) =>
+  a.req.blockNumber === b.req.blockNumber ? (a.req.logIndex ?? 0) - (b.req.logIndex ?? 0) : a.req.blockNumber < b.req.blockNumber ? -1 : 1;
+
+/** The minimal shape the tray's pictures offer reads. */
+export interface OfferRead extends PicturesRead {
+  req: PicturesRead["req"] & { transactionHash: string };
+  page?: unknown;
+}
+/**
+ * The Deep result the tray offers "Add pictures" for: the newest completed Deep request of the subject sent from this
+ * browser (by block and log order, whatever order the list is in), when no pictures job came after it and none is
+ * running. Null when there is nothing to offer.
+ */
+export function picturesOfferOf<T extends OfferRead>(items: readonly T[] | null | undefined, subject: string, isDeep: (a: T) => boolean, mine: ReadonlySet<string>): T | null {
+  const list = items ?? [];
+  const deep = list
+    .filter((a) => a.req.subject === subject && isDeep(a) && a.state === "completed" && !!a.page && mine.has(a.req.transactionHash.toLowerCase()))
+    .sort(chainOrder)
+    .at(-1);
+  if (!deep) return null;
+  if (list.some((a) => a.req.subject === subject && a.req.kind === "pictures" && a.state === "pending")) return null;
+  const pics = newestPictures(list, subject);
+  return !pics || chainOrder(pics, deep) < 0 ? deep : null;
 }
 
 /** Asks the app to open the pictures pay dialog for a subject (side column, card menu, tray). */

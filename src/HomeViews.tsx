@@ -198,16 +198,7 @@ export function ProjectCard({ s, items }: { s: SubjectSummary; items: Activity[]
           <a className="pcard-name" href={href}>
             {s.name}
           </a>
-          {!shot && s.hasPage && (
-            <details className="pcard-menu">
-              <summary aria-label={`More for ${s.name}`} title="More">
-                <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><circle cx="3" cy="8" r="1.4" fill="currentColor" /><circle cx="8" cy="8" r="1.4" fill="currentColor" /><circle cx="13" cy="8" r="1.4" fill="currentColor" /></svg>
-              </summary>
-              <div className="pcard-menu-list">
-                <AddPicturesButton subject={s.id} className="btn btn-ghost" />
-              </div>
-            </details>
-          )}
+          {!shot && s.hasPage && <CardPicturesMenu id={s.id} name={s.name} />}
           <SaveStar id={s.id} name={s.name} />
         </div>
         <p className="pcard-line">{lineOf(s)}</p>
@@ -303,6 +294,20 @@ export function LogoTile({ name, logo }: { name: string; logo: string | null | u
   );
 }
 
+/** The card menu of a page with no usable screenshot: "Add pictures · 0.5 IMD" (revision 47, item 5). */
+function CardPicturesMenu({ id, name }: { id: string; name: string }) {
+  return (
+    <details className="pcard-menu">
+      <summary aria-label={`More for ${name}`} title="More">
+        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><circle cx="3" cy="8" r="1.4" fill="currentColor" /><circle cx="8" cy="8" r="1.4" fill="currentColor" /><circle cx="13" cy="8" r="1.4" fill="currentColor" /></svg>
+      </summary>
+      <div className="pcard-menu-list">
+        <AddPicturesButton subject={id} className="btn btn-ghost" />
+      </div>
+    </details>
+  );
+}
+
 /** One image card: screenshot (or the logo on a tinted tile), logo, name, category, one_line, In charge and the first good_to_know. */
 export function RecentCard({ s, items }: { s: SubjectSummary; items: Activity[] | null }) {
   const shot = useCardShot(s, items);
@@ -340,6 +345,8 @@ export function RecentCard({ s, items }: { s: SubjectSummary; items: Activity[] 
           <a className="rcard-name" href={href}>
             {s.name}
           </a>
+          {/* A completed page shown with its logo tile (no usable screenshot) offers Add pictures in the card menu. */}
+          {!useShot && s.hasPage && <CardPicturesMenu id={s.id} name={s.name} />}
         </div>
         {(s.category || isNew || !answered) && (
           <p className="chips rcard-chips">

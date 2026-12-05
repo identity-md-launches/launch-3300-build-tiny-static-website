@@ -1019,8 +1019,9 @@ body.has-tray main { padding-bottom: 9rem; }
 .send-bar a { color: var(--gray-0); text-decoration: underline; text-underline-offset: 2px; }
 .send-bar .x { margin-inline-start: auto; flex: none; color: var(--gray-0); }
 .send-bar-error { background: var(--color-error); }
-/* With changes waiting, the bar sits above the tray, so it never covers Review and submit. */
-body.has-tray .send-bar { bottom: calc(var(--tray-h, 6rem) + var(--space-3)); }
+/* The sent bar stays 24 px above the bottom of the window (revision 47, item 13); while it shows, open trays move up
+   above it with a 12 px gap, so neither covers the other's controls. */
+body.has-send .tray { bottom: calc(var(--send-h, 3.5rem) + 36px); }
 /* Phones: an opened line's facts stack, so re-run steps and links get the whole width. */
 @media (max-width: 30rem) {
   .details .facts { grid-template-columns: minmax(0, 1fr); gap: 0; }
@@ -1983,3 +1984,13 @@ main > .tabs, .tabs { flex-wrap: nowrap; gap: 0 20px; justify-content: flex-star
 /* While the list is still loading, its place stays reserved (about one screen of cards), so the footer does not
    jump up under the search and then down again when the cards arrive. */
 .home-list.home-sec > .still { margin-top: 16px; margin-bottom: max(0px, calc(70vh - 160px)); }
+/* Both trays at once: the pictures offer stacks directly above the changes tray, so Review and submit and Add pictures
+   both stay reachable. */
+body.has-tray .tray-offer { bottom: var(--tray-h, 68px); box-shadow: none; border-bottom: 1px solid rgb(255 255 255 / 0.16); }
+body.has-send.has-tray .tray-offer { bottom: calc(var(--send-h, 3.5rem) + 36px + var(--tray-h, 68px)); }
+/* The loading label of Needs a rebuild is absolutely positioned: the chip strip contains it, so only the strip scrolls. */
+.cat-chips { position: relative; }
+/* Item 11: the App heading starts where the app name does, after the 40 px logo and its 12 px gap. */
+.apps-tbl th.app-col { padding-inline-start: calc(14px + 52px); }
+/* The card menu sits at the end of the card's name row. */
+.rcard-head .pcard-menu { margin-inline-start: auto; margin-block: -10px; }

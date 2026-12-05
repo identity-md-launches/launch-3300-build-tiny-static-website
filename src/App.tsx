@@ -571,6 +571,7 @@ export function askSentence(a: Pick<Ask, "action" | "kind" | "subject" | "rebuil
   }
   if (a.kind === "source") return `A research job reads the links you gave and adds what they say about ${who} to its record.`;
   if (a.kind === "edit") return `A research job checks your edit to the summary of ${who} and adds what the record supports.`;
+  if (a.kind === "pictures") return "The swarm takes up to four screenshots and collects the app’s logo.";
   if (/^Create/i.test(a.title)) return `A research job researches ${who} and writes its first page from public sources.`;
   return `A research job rebuilds the page of ${who} from its sources and earlier results.`;
 }
@@ -873,8 +874,22 @@ function SendBar({ sent, state, items, jobs, onDone }: { sent: SentNote; state: 
     const t = window.setTimeout(onDone, 8000);
     return () => window.clearTimeout(t);
   }, [state, onDone]);
+  // The bar stays 24 px above the bottom of the window; open trays move above it, so their height is published.
+  const bar = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = bar.current;
+    document.body.classList.add("has-send");
+    const set = () => el && document.body.style.setProperty("--send-h", `${el.offsetHeight}px`);
+    set();
+    const ro = el && typeof ResizeObserver !== "undefined" ? new ResizeObserver(set) : null;
+    if (el) ro?.observe(el);
+    return () => {
+      ro?.disconnect();
+      document.body.classList.remove("has-send");
+    };
+  }, []);
   return (
-    <div className={`send-bar${state === "reverted" ? " send-bar-error" : ""}`} role={state === "reverted" ? "alert" : "status"}>
+    <div ref={bar} className={`send-bar${state === "reverted" ? " send-bar-error" : ""}`} role={state === "reverted" ? "alert" : "status"}>
       <p>
         {state === "waiting" ? (
           <>

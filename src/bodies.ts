@@ -520,7 +520,20 @@ export const REBUILD_OUTPUTS = [
 /** "Rebuild the page": the research action and tag, with the earlier results filled in. */
 /** The Deep research objective (templates/deep.txt): the lead line, research only, the standard page objective, delivery. */
 export const deepObjective = (p: Prior, subject: SubjectRef, channels: ChannelTie[] = [], moreChannels = 0, opts: PageOptions = {}) =>
-  fillTemplate(DEEP_TEMPLATE, { SUBJECT: subject.id }).replace("<PAGE>", rebuildObjective(p, subject, channels, moreChannels, opts));
+  fillTemplate(DEEP_TEMPLATE, { SUBJECT: subject.id }).replace("<PAGE>", deepPageObjective(rebuildObjective(p, subject, channels, moreChannels, opts)));
+
+/**
+ * The Quick job's file outputs inside the page objective (templates/rebuild.txt). A Deep run hands back only its
+ * write-up, so its page objective leaves this clause out (revision 48): one delivery directive, no files.
+ */
+export const QUICK_FILES_CLAUSE = "output artifacts/page.json, artifacts/logo.png and artifacts/shot-1.png to artifacts/shot-4.png; ";
+/** A page objective as a Deep run is given it: the Quick file outputs left out. */
+export const deepPageObjective = (page: string) => page.replace(`Whatever else: ${QUICK_FILES_CLAUSE}`, "Whatever else: ");
+/**
+ * A Deep page objective read back in the Quick form, so it is checked exactly like a job's: one sent since revision 48
+ * names no files and gets the clause put back; one sent before (completed Deep requests on chain) already has it.
+ */
+export const quickFormOf = (page: string) => (page.includes("Whatever else: output ") ? page : page.replace("Whatever else: ", `Whatever else: ${QUICK_FILES_CLAUSE}`));
 /** The goal body: no tag and no outputs (the goal accepts neither). */
 export function deepBody(p: Prior, subject: SubjectRef, channels: ChannelTie[] = [], moreChannels = 0, opts: PageOptions = {}) {
   return { objective: deepObjective(p, subject, channels, moreChannels, opts), ...DEEP_LIMITS };
@@ -550,7 +563,7 @@ export function readDeepObjective(o: unknown): { subject: string; page: string }
   if (parts.length !== t.length || !parts[0]!.startsWith(DEEP_LEAD)) return null;
   const subject = parts[0]!.slice(DEEP_LEAD.length);
   if (!subject || /\s/.test(subject) || parts[1] !== t[1] || !DEEP_DELIVERY_LINES.includes(parts[3]!)) return null;
-  return { subject, page: parts[2]! };
+  return { subject, page: quickFormOf(parts[2]!) };
 }
 
 export function rebuildBody(p: Prior, subject: SubjectRef, channels: ChannelTie[] = [], moreChannels = 0, opts: PageOptions = {}) {

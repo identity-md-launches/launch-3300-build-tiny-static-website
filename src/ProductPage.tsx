@@ -86,7 +86,11 @@ export function ProductHeader({ m, name, latest }: { m: RecordModel; name: strin
 
 /* ---------- 9. Screenshots ---------- */
 
-export function ShotRow({ m, latest, name }: { m: RecordModel; latest: Activity | undefined; name: string }) {
+/**
+ * The screenshot row. onUsable reports whether any listed screenshot is usable: false once every listed slot failed
+ * its check, size or decoding (or none is listed), so the side column can offer Add pictures for a failed capture too.
+ */
+export function ShotRow({ m, latest, name, onUsable }: { m: RecordModel; latest: Activity | undefined; name: string; onUsable?: (usable: boolean) => void }) {
   const listed = listedShots(m.page, latest).slice(0, 3);
   const [urls, setUrls] = useState<Map<number, string | null>>(new Map());
   const [open, setOpen] = useState<number | null>(null);
@@ -113,6 +117,10 @@ export function ShotRow({ m, latest, name }: { m: RecordModel; latest: Activity 
     if (open === null && d.open) d.close();
   }, [open]);
   const shown = listed.filter((s) => urls.get(s.slot) !== null);
+  const usable = shown.length > 0;
+  useEffect(() => {
+    onUsable?.(usable);
+  }, [usable, onUsable]);
   if (!shown.length) return null;
   return (
     <section className="pp-shots" aria-label="Screenshots">
@@ -162,8 +170,9 @@ export function PlainWords({ page, openLines }: { page: Page; openLines: (ids: s
       <ul className="plain-rows">
         {ANSWER_KEYS.map((k) => {
           const ans = a[k];
-          const dep = k === "who_controls_it" && ans && !isNotChecked(ans.text) ? page.dependsOn?.[0] : undefined;
-          // depends_on: a second sentence in Who is in charge (revision 47).
+          // depends_on: a second sentence in Who is in charge (revision 47), shown whenever the page has one, also when
+          // who controls the app itself is not checked yet: what it depends on is known on its own.
+          const dep = k === "who_controls_it" ? page.dependsOn?.[0] : undefined;
           const text = (ans?.text ?? "Not checked yet.") + (dep ? ` ${dep.text || `It depends on ${dependsOnLabel(dep, page.things ?? [])}.`}` : "");
           const lines = [...(ans?.lines ?? []), ...(dep?.lines ?? []).filter((l) => !(ans?.lines ?? []).includes(l))];
           const body = (

@@ -2,7 +2,7 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { AddrText } from "./AddrText";
 import type { Page } from "./page";
-import { askPictures, historyDate, newestPictures, type HistoryEntry, type HowToUse } from "./research";
+import { askPictures, historyDate, picturesOfferOf, type HistoryEntry, type HowToUse } from "./research";
 import { isDeepGoal, sentTxs, type Activity } from "./useActivity";
 
 /** The live price of a single job (the pictures job's own action), read once in App. */
@@ -96,10 +96,9 @@ export function PicturesOffer({ subject, items, page }: { subject: string; items
     }
   });
   const mine = new Set(sentTxs().map((t) => t.hash.toLowerCase()));
-  const deep = (items ?? []).filter((a) => a.req.subject === subject && isDeepGoal(a.req) && a.state === "completed" && !!a.page && mine.has(a.req.transactionHash.toLowerCase())).at(-1);
-  const pics = newestPictures(items, subject);
-  const pending = (items ?? []).some((a) => a.req.subject === subject && a.req.kind === "pictures" && a.state === "pending");
-  const on = !!deep && !hidden && !pending && (!pics || pics.req.blockNumber < deep.req.blockNumber) && !!page;
+  // The newest Deep result from this browser by block and log order, compared with the newest pictures job.
+  const deep = picturesOfferOf(items, subject, (a) => isDeepGoal(a.req), mine);
+  const on = !!deep && !hidden && !!page;
   useEffect(() => {
     document.body.classList.toggle("has-offer", on);
     return () => document.body.classList.remove("has-offer");

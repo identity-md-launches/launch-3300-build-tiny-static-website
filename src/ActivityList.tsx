@@ -343,7 +343,7 @@ export function ActivityList({ items, error, loading, reload, shown }: ReturnTyp
                 {a.sources?.tooLarge ? <p className="warn" role="note">{tooLargeText(a.sources.tooLarge)}</p> : null}
                 {a.sourcesError === PAGE_BROKEN && isFailedDeep(a) ? (
                   <p className="error">
-                    The research came back but its page data is broken. Nothing was shown.{" "}
+                    {PAGE_BROKEN}{" "}
                     {a.reportHash ? (
                       <a href={artifactUrl(a.reportHash)} target="_blank" rel="noopener noreferrer">
                         Open the report
