@@ -1,3 +1,4 @@
+import { parseDependsOn, parseHistory as parseDatedHistory, parseHowToUse, parsablePageJson, type DependsOn, type HistoryEntry, type HowToUse } from "./research";
 import { parseActivity, parseGoodToKnow, parseStartBlock, type ActivityEvent, type GoodToKnow } from "./product";
 import { parseAnswers, parseChecklist, parseLinks as parseGraphLinks, parseThings, type Answers, type CheckRow, type Link as GraphLink, type Thing } from "./graph";
 import { isAddressFor } from "./addr";
@@ -297,6 +298,10 @@ export interface Page {
   goodToKnow?: GoodToKnow[];
   activity?: ActivityEvent[];
   startBlock?: number;
+  /* Parts added with the complete-run instructions (revision 47), each only when valid (src/research.ts). */
+  howToUse?: HowToUse;
+  dependsOn?: DependsOn[];
+  history?: HistoryEntry[];
 }
 
 export const CATEGORIES = ["protocol", "app", "network", "token", "ai", "tool", "other"] as const;
@@ -912,7 +917,8 @@ export function parseAsk(v: unknown, lineIds: Set<string>): Ask[] {
  * (eip155:<chain>:<address> for a contract-address subject, whose `domain` is ""). It defaults to the domain.
  */
 export function parsePage(text: string, domain = "", subjectId = ""): Page {
-  const j = obj(JSON.parse(text));
+  // One repair when the JSON fails to parse: markdown links inside strings become plain addresses (src/research.ts).
+  const j = obj(parsablePageJson(text).value);
   const subject = obj(j.subject);
   const channels: Channel[] = arr(subject.channels).map((c) => {
     const o = obj(c);
@@ -1039,7 +1045,13 @@ function newParts(j: Record<string, unknown>, subject: Record<string, unknown>, 
   const goodToKnow = parseGoodToKnow(j.good_to_know, lineIds);
   const activity = parseActivity(j.activity, new Set(things.map((t) => t.id)), lineIds);
   const startBlock = parseStartBlock(j.start_block);
+  const howToUse = parseHowToUse(j.how_to_use, lineIds);
+  const dependsOn = parseDependsOn(j.answers, lineIds);
+  const history = parseDatedHistory(j.history, lineIds);
   return {
+    ...(howToUse ? { howToUse } : {}),
+    ...(dependsOn.length ? { dependsOn } : {}),
+    ...(history.length ? { history } : {}),
     ...(goodToKnow.length ? { goodToKnow } : {}),
     ...(activity.length ? { activity } : {}),
     ...(startBlock !== null && activity.length ? { startBlock } : {}),
@@ -1361,11 +1373,11 @@ export function lineIdsOf(text: string): { id: string; text: string }[] {
     // A Deep goal's write-up carries its page between BEGIN PAGE JSON and END PAGE JSON.
     let j: unknown;
     try {
-      j = JSON.parse(text);
+      j = parsablePageJson(text).value;
     } catch {
       const b = pageBlockOf(text);
       if (!b) return [];
-      j = JSON.parse(b);
+      j = parsablePageJson(b).value;
     }
     return arr(obj(j).lines)
       .map((l) => ({ id: str(obj(l).id, 64).trim(), text: str(obj(l).text, 600) }))

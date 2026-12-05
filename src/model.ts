@@ -701,6 +701,8 @@ export interface Glance {
   /** who_controls_it.short alone: a card shows "In charge" only with it, never a sentence cut short (revision 44). */
   controlledShort?: string;
   builtOn?: string;
+  /** built_on.short only (revision 47): the Table's Built on shows names, never a sentence. */
+  builtOnShort?: string;
   /** The first good_to_know sentence (revision 39), for Home's card strip. */
   good?: string;
 }
@@ -728,7 +730,7 @@ export function cardOf(page: Page | null | undefined, latest: Pick<Activity, "re
   const first = usable[0];
   const a = page.answers;
   const good = page.goodToKnow?.[0]?.text;
-  const glance: Glance | undefined = a || good ? { ...(a?.who_controls_it ? { controlled: a.who_controls_it.short || a.who_controls_it.text } : {}), ...(a?.who_controls_it?.short?.trim() ? { controlledShort: a.who_controls_it.short.trim() } : {}), ...(a?.built_on ? { builtOn: a.built_on.short || a.built_on.text } : {}), ...(good ? { good } : {}) } : undefined;
+  const glance: Glance | undefined = a || good ? { ...(a?.who_controls_it ? { controlled: a.who_controls_it.short || a.who_controls_it.text } : {}), ...(a?.who_controls_it?.short?.trim() ? { controlledShort: a.who_controls_it.short.trim() } : {}), ...(a?.built_on ? { builtOn: a.built_on.short || a.built_on.text } : {}), ...(a?.built_on?.short?.trim() ? { builtOnShort: a.built_on.short.trim() } : {}), ...(good ? { good } : {}) } : undefined;
   const graph = graphOf(page);
   const tokens = tokenNamesOf(page);
   return {

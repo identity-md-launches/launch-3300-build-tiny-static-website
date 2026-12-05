@@ -539,7 +539,10 @@ export const DEEP_DELIVERY_PREVIOUS =
 /** The delivery line sent by revision 42, before the Deep objective was shortened to fit a goal's 3,000 characters. */
 export const DEEP_DELIVERY_R42 =
   "Deliver the page as artifacts/page.json, and paste the same JSON in full in the write-up between a line BEGIN PAGE JSON and a line END PAGE JSON. Also capture up to four screenshots (the top of each main page, 1280 by 960, no wallet connected) and the logo as PNG files, and list each in the page JSON with its file path and sha256. If you cannot deliver image files, say so in notes.";
-export const DEEP_DELIVERY_LINES: readonly string[] = [DEEP_TEMPLATE.split("\n")[3]!, DEEP_DELIVERY_R42, DEEP_DELIVERY_PREVIOUS];
+/** The delivery line sent by revisions 44 to 46, which still asked a Deep run for pictures (revision 47 moved them to their own job). */
+export const DEEP_DELIVERY_R46 =
+  "Paste the page JSON in full in the write-up between a line BEGIN PAGE JSON and a line END PAGE JSON. Also deliver up to four screenshots (1280 by 960, no wallet connected) and the logo as PNG, each listed in the page JSON with its sha256. If you cannot, say so in notes.";
+export const DEEP_DELIVERY_LINES: readonly string[] = [DEEP_TEMPLATE.split("\n")[3]!, DEEP_DELIVERY_R46, DEEP_DELIVERY_R42, DEEP_DELIVERY_PREVIOUS];
 export function readDeepObjective(o: unknown): { subject: string; page: string } | null {
   if (typeof o !== "string") return null;
   const parts = o.split("\n");

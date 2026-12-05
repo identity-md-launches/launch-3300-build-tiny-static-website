@@ -11,7 +11,7 @@ import { matchesNameOrDomain, parseLookup } from "./lookup";
 import { addHref, subjectHref } from "./route";
 import type { SubjectSummary } from "./model";
 
-export const SEARCH_PLACEHOLDER = "Search projects, or enter a website or contract address";
+export const SEARCH_PLACEHOLDER = "Search an app, website or contract address";
 /** Home's placeholder below 480 pixels, where the full one does not fit the box. */
 /** The header bar's search field (revision 39). */
 export const HEADER_PLACEHOLDER = "Search an app, contract, token or address";

@@ -3,6 +3,8 @@
  * it, in plain words; the addresses and the evidence sit under "Under the hood", one click away. Every block is left
  * out when the page has no data for it, so a page built before these keys still shows cleanly.
  */
+import { AddPicturesButton, HowToUseBlock } from "./Pictures";
+import { dependsOnLabel } from "./research";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { fetchShot } from "./api";
 import { Connections } from "./Explorer";
@@ -160,8 +162,10 @@ export function PlainWords({ page, openLines }: { page: Page; openLines: (ids: s
       <ul className="plain-rows">
         {ANSWER_KEYS.map((k) => {
           const ans = a[k];
-          const text = ans?.text ?? "Not checked yet.";
-          const lines = ans?.lines ?? [];
+          const dep = k === "who_controls_it" && ans && !isNotChecked(ans.text) ? page.dependsOn?.[0] : undefined;
+          // depends_on: a second sentence in Who is in charge (revision 47).
+          const text = (ans?.text ?? "Not checked yet.") + (dep ? ` ${dep.text || `It depends on ${dependsOnLabel(dep, page.things ?? [])}.`}` : "");
+          const lines = [...(ans?.lines ?? []), ...(dep?.lines ?? []).filter((l) => !(ans?.lines ?? []).includes(l))];
           const body = (
             <>
               <span className="icon-tile" aria-hidden="true">
@@ -188,6 +192,7 @@ export function PlainWords({ page, openLines }: { page: Page; openLines: (ids: s
           );
         })}
       </ul>
+      {page.howToUse && <HowToUseBlock how={page.howToUse} openLines={openLines} />}
     </section>
   );
 }
@@ -607,7 +612,7 @@ const graphSelf = (id: string) => [...ownIds({ id, links: [], contracts: [] })][
 /** At most three names, then "+N". */
 export const upToThree = (names: string[]) => (names.length > 3 ? `${names.slice(0, 3).join(", ")} +${names.length - 3}` : names.join(", "));
 
-export function SideColumn({ m, page, name, me, graph }: { m: RecordModel; page: Page; name: string; me: GraphPage | null; graph: GraphPage[] }) {
+export function SideColumn({ m, page, name, me, graph, noPictures = false }: { m: RecordModel; page: Page; name: string; me: GraphPage | null; graph: GraphPage[]; noPictures?: boolean }) {
   const saved = useSaved().includes(m.subject.id);
   const all = m.sections.flatMap((x) => x.rows.map((r) => r.line));
   const proofs = all.filter((l) => l.kind === "proof").length;
@@ -617,7 +622,17 @@ export function SideColumn({ m, page, name, me, graph }: { m: RecordModel; page:
   const built = me ? builtOnNames(me, graph) : [];
   const tokens = me ? ownTokenNames(me) : [];
   const rows: { k: string; v: ReactNode; quiet?: boolean; tip?: string }[] = [
-    { k: "In charge", v: charge ? <AddrText text={charge} /> : "Not checked yet", quiet: !charge, ...(charge && who && charge !== who.text ? { tip: who.text } : {}) },
+    {
+      k: "In charge",
+      v: (
+        <>
+          {charge ? <AddrText text={charge} /> : "Not checked yet"}
+          {page.dependsOn?.length ? <span className="side-sub">Depends on: {page.dependsOn.slice(0, 3).map((d) => dependsOnLabel(d, page.things ?? [])).join(", ")}{page.dependsOn.length > 3 ? ` +${page.dependsOn.length - 3}` : ""}</span> : null}
+        </>
+      ),
+      quiet: !charge,
+      ...(charge && who && charge !== who.text ? { tip: who.text } : {}),
+    },
     { k: "Built on", v: built.length ? upToThree(built) : "Not checked yet", quiet: !built.length },
     ...(tokens.length ? [{ k: "Its tokens", v: upToThree(tokens) }] : []),
     {
@@ -667,6 +682,7 @@ export function SideColumn({ m, page, name, me, graph }: { m: RecordModel; page:
               See it on the map
             </a>
           )}
+          {noPictures && <AddPicturesButton subject={m.subject.id} />}
           <a className="btn btn-wide" href={to("suggest-changes")}>
             Add or fix something
           </a>

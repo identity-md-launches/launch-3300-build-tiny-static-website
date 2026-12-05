@@ -3,13 +3,14 @@ import { CHANGES } from "./changes";
 import { FIRST_PAGE } from "./firstPage";
 import { REBUILD } from "./rebuild";
 import { DEEP } from "./deep";
+import { PICTURES } from "./pictures";
 import type { RequestKind } from "./kind";
 
-export { CHANGES, DEEP, FIRST_PAGE, REBUILD };
+export { CHANGES, DEEP, FIRST_PAGE, PICTURES, REBUILD };
 export type { RequestKind, PriceReader, ResultFile } from "./kind";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export const REQUEST_KINDS: readonly RequestKind<any>[] = [FIRST_PAGE, REBUILD, CHANGES, DEEP];
+export const REQUEST_KINDS: readonly RequestKind<any>[] = [FIRST_PAGE, REBUILD, CHANGES, DEEP, PICTURES];
 
 /** Result files of tag kinds no longer sold, whose finished jobs are still read. */
 export const HISTORICAL_RESULTS: Readonly<Record<string, readonly string[]>> = { source: ["lines"], edit: ["edit"] };

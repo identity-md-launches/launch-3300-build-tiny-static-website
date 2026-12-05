@@ -1,3 +1,4 @@
+import { PAGE_BROKEN, parsePictures, type PicturesResult } from "./research";
 import { fetchGoalPage, goalIdOf, registerPageMedia } from "./api";
 import { DEEP_UNREADABLE } from "./config";
 /**
@@ -88,6 +89,10 @@ export interface Activity {
    * is drawn already, and each of them is merged in as it arrives.
    */
   metaPending?: boolean;
+  /** A completed pictures job's result (revision 47): its screenshots and logo, each listed with its sha256. */
+  pictures?: PicturesResult | null;
+  /** A Deep write-up whose page data was broken: the write-up's hash, for the report link in Activity. */
+  reportHash?: string | null;
 }
 
 export const isSourceJob = (r: TaggedRequest) => r.action === ACTIONS.research && r.kind === "source";
@@ -97,7 +102,7 @@ export const isPageJob = (r: Pick<TaggedRequest, "action" | "kind">) => (r.actio
 /** A Deep research goal this site sent (src/requests/deep.ts): read like a page job. */
 export const isDeepGoal = (r: Pick<TaggedRequest, "action" | "kind">) => r.action === ACTIONS.goal && r.kind === "deep";
 /** A Deep goal that finished but gave no readable page: it never replaces the last good page. */
-export const isFailedDeep = (a: Pick<Activity, "req" | "page" | "sourcesError">) => isDeepGoal(a.req) && !a.page && a.sourcesError === DEEP_UNREADABLE;
+export const isFailedDeep = (a: Pick<Activity, "req" | "page" | "sourcesError">) => isDeepGoal(a.req) && !a.page && (a.sourcesError === DEEP_UNREADABLE || a.sourcesError === PAGE_BROKEN);
 /**
  * The result file the site reads from this request's finished job, from its request kind's own descriptors
  * (src/requests/); sources and edits, no longer sold, keep theirs. Null when no kind reads a file from it.
@@ -192,6 +197,8 @@ export async function follow(req: TaggedRequest, completion: Completion | undefi
   let logoError: string | null = null;
   let logoHash: string | null = null;
   let shotRef: ShotRef | null = null;
+  let pictures: PicturesResult | null = null;
+  let reportHash: string | null = null;
   const name = resultNameOf(req);
   const research = name !== null;
   // The objective is checked before any result byte is read: a job not sent through this record's instructions is
@@ -212,8 +219,20 @@ export async function follow(req: TaggedRequest, completion: Completion | undefi
       const f = isDeepGoal(req) ? await fetchGoalPage(jobId ?? goalIdOf(completion), fetch, (t) => { const why = pageShapeError(t); if (why) throw new Error(why); if (rejectionOf(t) === null) parsePage(t, domainOfId(req.subject), req.subject); }) : await fetchResearchPage(req, completion, jobId, name);
       fileHash = f.hash ?? null;
       writeup = !!f.writeup;
-      rejected = rejectionOf(f.text);
-      if (rejected !== null) rejected ||= "The job found no single real project and gave no notes.";
+      rejected = name === "pictures" ? null : rejectionOf(f.text);
+      if (name === "pictures") {
+        pictures = parsePictures(f.text);
+        registerPageMedia(req.requestId, { logo: pictures.logo, screenshots: pictures.screenshots });
+        if (pictures.logo) try {
+          const l = await fetchLogo(req, completion, f.jobId ?? jobId);
+          logo = l.url;
+          logoHash = l.hash;
+        } catch (e) {
+          logoError = e instanceof Error ? e.message : "The logo could not be read";
+        }
+        const first = pictures.screenshots[0];
+        if (first) shotRef = { slot: first.slot, caption: first.caption, source: first.url, capturedAt: first.capturedAt };
+      } else if (rejected !== null) rejected ||= "The job found no single real project and gave no notes.";
       else if (name === "changes") {
         changes = parseChanges(f.text);
         sources = changes.data;
@@ -240,7 +259,9 @@ export async function follow(req: TaggedRequest, completion: Completion | undefi
       } else if (name === "lines") sources = parseLines(f.text);
       jobId ??= f.jobId;
     } catch (e) {
-      sourcesError = isDeepGoal(req) ? DEEP_UNREADABLE : e instanceof Error ? e.message : `The ${name} file could not be read`;
+      const broken = e instanceof Error && e.message === PAGE_BROKEN;
+      if (broken) reportHash = (e as { reportHash?: string }).reportHash ?? null;
+      sourcesError = isDeepGoal(req) ? (broken ? PAGE_BROKEN : DEEP_UNREADABLE) : e instanceof Error ? e.message : `The ${name} file could not be read`;
     }
   }
   // A finished goal's id is in its completion uri when the Intake entry gave none: Activity links to the goal.
@@ -249,7 +270,7 @@ export async function follow(req: TaggedRequest, completion: Completion | undefi
   // A completed panel request's answer is read like a result file: the out-of-date count needs it.
   const hasAnswer = req.action.startsWith("oracle.") && state === "completed" && !!oracleId;
   const read = mode === "meta" ? !hasFiles : !(hasFiles || hasAnswer) || withFiles;
-  return { req, completion, state, time, ens, jobId, oracle, refusal, sources, sourcesError, edit, changes, fileHash, ...(writeup ? { writeup } : {}), page, via, rejected, doneTime, logo, logoError, logoHash, shotRef, filesRead: read, notRead };
+  return { req, completion, state, time, ens, jobId, oracle, refusal, sources, sourcesError, edit, changes, fileHash, ...(writeup ? { writeup } : {}), page, via, rejected, doneTime, logo, logoError, logoHash, shotRef, filesRead: read, notRead, ...(pictures ? { pictures } : {}), ...(reportHash ? { reportHash } : {}) };
 }
 
 /**
@@ -382,7 +403,8 @@ export async function settleReads(items: Activity[], full: (a: Activity) => Prom
   const tried = new Set<string>();
   for (let round = 0; round < 64; round++) {
     const { counted } = countedOf(cur, opts.firstNamed !== undefined ? { firstNamed: opts.firstNamed } : {});
-    const todo = cur.filter((a) => a.filesRead === false && !tried.has(a.req.requestId) && counted.has(a.req.requestId) && (a.fileHash || a.sourcesError));
+    // A pictures job is read whenever its objective is the site's own (shapeOf): it is no page result and is not gated.
+    const todo = cur.filter((a) => a.filesRead === false && !tried.has(a.req.requestId) && (counted.has(a.req.requestId) || (a.req.kind === "pictures" && !a.notRead)) && (a.fileHash || a.sourcesError));
     if (!todo.length) break;
     for (const a of todo) tried.add(a.req.requestId);
     const done = new Map((await Promise.all(todo.map(full))).map((a) => [a.req.requestId, a] as const));

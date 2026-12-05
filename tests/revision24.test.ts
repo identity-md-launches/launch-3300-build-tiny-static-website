@@ -31,7 +31,7 @@ describe("A3: objective openings", () => {
     for (const b of [rebuildBody({ files: [], answers: [] }, ref), rebuildBody({ files: [], answers: [] }, { ...ref, address: "0x" + "cd".repeat(20), chainId: 8453 })]) expect(shapeOf(req("add", b)).ok).toBe(true);
     expect(hasV1Opening(INSTRUCTIONS.rebuild.sha256)).toBe(false);
     expect(V1_OPENING_HASHES.size).toBe(24);
-    expect(PUBLISHED_INSTRUCTIONS.length).toBe(44); // revision 43 adds rebuild-56dbc22743c3.txt; // revision 36 adds rebuild-7351e67f471b.txt, revision 38 rebuild-d42da8567122.txt
+    expect(PUBLISHED_INSTRUCTIONS.length).toBe(45); // revision 47 adds rebuild-17570ef64f7b.txt // revision 43 adds rebuild-56dbc22743c3.txt; // revision 36 adds rebuild-7351e67f471b.txt, revision 38 rebuild-d42da8567122.txt
   });
   it("an older file sent with the new opening, or a new file with the old opening, does not count", () => {
     const old = PUBLISHED_INSTRUCTIONS.find((p) => p.file === "rebuild-153b2cd5869b.txt")!;
@@ -75,7 +75,7 @@ describe("D8-10: research to start from", () => {
 
 describe("C7: one module per request kind", () => {
   it("each kind gives its action, body, price and result files", async () => {
-    expect(REQUEST_KINDS.map((k) => k.id)).toEqual(["first-page", "rebuild", "changes", "deep"]); // revision 38 adds Deep research
+    expect(REQUEST_KINDS.map((k) => k.id)).toEqual(["first-page", "rebuild", "changes", "deep", "pictures"]); // revision 38 adds Deep research, revision 47 Pictures
     const asked: string[] = [];
     const read = async (a: string) => (asked.push(a), 7n);
     expect(await FIRST_PAGE.price(read, {})).toBe(7n);

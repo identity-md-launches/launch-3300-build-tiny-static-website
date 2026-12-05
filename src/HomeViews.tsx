@@ -3,6 +3,7 @@
  * the switch between them, remembered in this browser. A card shows the first screenshot cropped from the top at 16 by
  * 10 (or the logo on a light tile), logo and name, one_line, the category, a play button to the app and "Dive in".
  */
+import { AddPicturesButton } from "./Pictures";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { CardRows } from "./Explorer";
 import { fetchLogoByHash, fetchShot, registerPageMedia } from "./api";
@@ -197,6 +198,16 @@ export function ProjectCard({ s, items }: { s: SubjectSummary; items: Activity[]
           <a className="pcard-name" href={href}>
             {s.name}
           </a>
+          {!shot && s.hasPage && (
+            <details className="pcard-menu">
+              <summary aria-label={`More for ${s.name}`} title="More">
+                <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><circle cx="3" cy="8" r="1.4" fill="currentColor" /><circle cx="8" cy="8" r="1.4" fill="currentColor" /><circle cx="13" cy="8" r="1.4" fill="currentColor" /></svg>
+              </summary>
+              <div className="pcard-menu-list">
+                <AddPicturesButton subject={s.id} className="btn btn-ghost" />
+              </div>
+            </details>
+          )}
           <SaveStar id={s.id} name={s.name} />
         </div>
         <p className="pcard-line">{lineOf(s)}</p>
@@ -424,10 +435,20 @@ export function TableMapSwitch() {
 }
 
 /** One row of All apps: App (logo, name, one_line), In charge, Built on, Used by. */
-export function AppRow({ s, used }: { s: SubjectSummary; used: number | null }) {
+/** "Ethereum and IMD" → ["Ethereum", "IMD"]: Built on names from the short answer only. Pure. */
+export const builtOnNamesOf = (short: string | undefined): string[] =>
+  (short ?? "")
+    .split(/\s*,\s*|\s+and\s+|\s*&\s*|\s*\+\s*/)
+    .map((x) => x.trim())
+    .filter((x, i, a) => x && a.indexOf(x) === i);
+/** At most three names, then "+N". */
+const upToThreeNames = (names: string[]) => (names.length > 3 ? `${names.slice(0, 3).join(", ")} +${names.length - 3}` : names.join(", "));
+
+export function AppRow({ s, used, showUsed = true }: { s: SubjectSummary; used: number | null; showUsed?: boolean }) {
   const href = subjectHref(s.id);
   const charge = s.glance?.controlledShort;
-  const built = s.glance?.builtOn;
+  const built = builtOnNamesOf(s.glance?.builtOnShort);
+  const stale = s.hasPage && !s.glance?.controlled;
   return (
     <tr>
       <td className="app-cell">
@@ -437,14 +458,15 @@ export function AppRow({ s, used }: { s: SubjectSummary; used: number | null }) 
             <a className="app-name" href={href}>
               {s.name}
             </a>
-            <SaveStar id={s.id} name={s.name} />
+            {stale && <span className="chip chip-quiet chip-rebuild">Needs a rebuild</span>}
           </span>
           <span className="app-line">{lineOf(s)}</span>
         </span>
       </td>
-      <td className={charge ? "" : "quiet"}>{charge ? charge : s.hasPage && !s.glance?.controlled ? "Needs a rebuild" : ""}</td>
-      <td className={built ? "" : "quiet"}>{built ?? ""}</td>
-      <td className="num">{s.hasPage ? (used === null ? "…" : used.toLocaleString("en-US")) : ""}</td>
+      <td className={charge ? "" : "quiet"}>{charge || <span aria-label="Not known">–</span>}</td>
+      <td className={built.length ? "" : "quiet"}>{built.length ? upToThreeNames(built) : <span aria-label="Not known">–</span>}</td>
+      {showUsed && <td className="num">{s.hasPage ? (used === null ? "…" : used.toLocaleString("en-US")) : ""}</td>}
+      <td className="star-cell"><SaveStar id={s.id} name={s.name} /></td>
     </tr>
   );
 }

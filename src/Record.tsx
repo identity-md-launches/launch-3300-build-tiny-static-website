@@ -1,3 +1,5 @@
+import { HistoryList, hasPictures } from "./Pictures";
+import { newestPictures } from "./research";
 import { GoodToKnowSection, LatestActivity, PlainWords, ProductHeader, ShotRow, SideColumn, StatusMark, UnderTheHood } from "./ProductPage";
 import { AddrText } from "./AddrText";
 import { questionAnchor, type Question } from "./questions";
@@ -1431,9 +1433,22 @@ export function OverviewTab({ m, ui, items, subjects, chainError = null, retryin
   // newer page that points at one of those contracts.
   const me = page ? { id: m.subject.id, name, ...(own ?? { things: [], links: [], contracts: graphContracts(page), controlUnknown: true }), ...(page.oneLine ? { what: page.oneLine } : {}) } : null;
   const graph = withOwn(graphPages(subjects.map((s) => ({ id: s.id, name: s.name ?? s.id, graph: s.graph, ...(s.oneLine ? { oneLine: s.oneLine } : {}) }))), me);
+  // Pictures from the newest pictures job are shown whatever research run wrote the text (revision 47).
+  const pics = newestPictures(items, m.subject.id);
+  const picsShots = pics?.pictures?.screenshots ?? [];
+  const shotM: RecordModel = page && picsShots.length ? { ...m, page: { ...page, screenshots: picsShots } } : m;
+  const shotLatest = picsShots.length ? pics : latest;
+  const headLatest = latest && pics?.logo ? { ...latest, logo: pics.logo } : latest ?? (pics?.logo ? pics : undefined);
+  const keyFactsNode = useKeyFacts(m).rows.some((r) => !HOOD_ELSEWHERE.test(r.label.trim())) ? <KeyFacts m={m} ui={ui} exclude={HOOD_ELSEWHERE} bare /> : null;
+  const moreFactsNode = keyFactsNode || page?.history?.length ? (
+    <>
+      {keyFactsNode}
+      {page?.history?.length ? <HistoryList history={page.history} /> : null}
+    </>
+  ) : null;
   return (
     <section className="tab ov-page" aria-labelledby="record-title">
-      <ProductHeader m={m} name={name} latest={latest} />
+      <ProductHeader m={m} name={name} latest={headLatest} />
       {page?.app && (
         // On a phone the main action follows the name and one line at full width; from 64rem it sits in the side box.
         <a className="btn btn-primary btn-wide pp-open-phone" href={page.app.url} target="_blank" rel="noopener noreferrer">
@@ -1533,9 +1548,9 @@ export function OverviewTab({ m, ui, items, subjects, chainError = null, retryin
             <PlainWords page={page} openLines={ui.openLines} />
             <GoodToKnowSection m={m} page={page} openLines={ui.openLines} />
           </div>
-          <SideColumn m={m} page={page} name={name} me={me} graph={graph} />
+          <SideColumn m={m} page={page} name={name} me={me} graph={graph} noPictures={!hasPictures(page, pics)} />
           <div className="pp-main pp-shots-wrap">
-            <ShotRow m={m} latest={latest} name={name} />
+            <ShotRow m={shotM} latest={shotLatest} name={name} />
           </div>
           <div className="pp-main pp-rest">
             <LatestActivity page={page} />
@@ -1547,7 +1562,7 @@ export function OverviewTab({ m, ui, items, subjects, chainError = null, retryin
               openLines={ui.openLines}
               summary={m.summary.length > 0 ? <Summary m={m} ui={ui} firstOnly /> : null}
               steps={<HowItWorks m={m} openLines={ui.openLines} bare />}
-              moreFacts={useKeyFacts(m).rows.some((r) => !HOOD_ELSEWHERE.test(r.label.trim())) ? <KeyFacts m={m} ui={ui} exclude={HOOD_ELSEWHERE} bare /> : null}
+              moreFacts={moreFactsNode}
             />
           </div>
         </div>

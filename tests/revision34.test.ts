@@ -73,7 +73,7 @@ describe("41a30fb5: an explained patch has a destination in the next rebuild", (
     expect(changes).toBe(prev.replace(intro, `${intro} A patch's kind is therefore infobox, summary or explained.`));
   });
   it("both are new files with new hashes; the files they replace stay served", () => {
-    expect(INSTRUCTIONS.rebuild.file).toBe("rebuild-56dbc22743c3.txt"); // revision 43 (rebuild-d42da8567122.txt of revision 38 still served) // revision 38 (revision 36: rebuild-7351e67f471b.txt, still served)
+    expect(INSTRUCTIONS.rebuild.file).toBe("rebuild-17570ef64f7b.txt"); // revision 47 (rebuild-56dbc22743c3.txt still served) // revision 43 (rebuild-d42da8567122.txt of revision 38 still served) // revision 38 (revision 36: rebuild-7351e67f471b.txt, still served)
     expect(INSTRUCTIONS.changes.file).toBe("changes-d73d152f1764.txt");
     for (const f of [INSTRUCTIONS.rebuild.file, INSTRUCTIONS.changes.file]) expect(sha(readFileSync(`public/instructions/${f}`)).slice(0, 12)).toBe(f.slice(-16, -4));
     const published = JSON.parse(read("src/instructions.published.json")) as { file: string }[];

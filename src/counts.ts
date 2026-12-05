@@ -1,3 +1,4 @@
+import { isPicturesObjective } from "./research";
 import { readDeepObjective } from "./bodies";
 import { APP_TAG as DEEP_APP_TAG } from "./config";
 /**
@@ -235,6 +236,8 @@ const indexes = (hay: string, needle: string) => {
  * against other jobs), an older objective that counts only when a later counted rebuild adopts its result, or neither.
  */
 export function shapeOf(req: { subject: string; kind: string; bodyJson: Record<string, unknown> | null }): Shape {
+  // Pictures (revision 47): exactly the site's fixed pictures objective for the tag's subject.
+  if (req.kind === "pictures") return isPicturesObjective(req.bodyJson?.objective, req.subject) ? { ok: true, kind: "add", priorHashes: [], channels: [], named: false } : NO;
   // Deep research: the fixed lines around a page objective, which is then checked exactly like a job's.
   if (req.kind === "deep") {
     const d = readDeepObjective(req.bodyJson?.objective);

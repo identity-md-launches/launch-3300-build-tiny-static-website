@@ -2,6 +2,7 @@
  * Revision 46: the Deep text is fitted with the visitor's links included and never offered over 2,800; an app with
  * no control link always gets one Nobody box; map detail lists follow the address rule; the tray says by how much.
  */
+import { DEEP_DELIVERY_R46, DEEP_TEMPLATE } from "../src/bodies";
 import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -25,7 +26,8 @@ describe("Deep research is fitted with the visitor's links", () => {
   });
   it("a long link that lands between 2,800 and 3,000 disables review and says by how much", () => {
     const base = String(rebuildAsk({ files: [], answers: [] }, ref(SUBJECT), false, [], 0, [], true).body.objective).length;
-    const lead = `https://example.com/${"r".repeat(1309)}`;
+    // Revision 47 shortened the delivery line (no pictures): the lead grows by the same amount to land at 2,900 again.
+    const lead = `https://example.com/${"r".repeat(1309 + DEEP_DELIVERY_R46.length - DEEP_TEMPLATE.split("\n")[3]!.length)}`;
     const a = rebuildAsk({ files: [], answers: [] }, ref(SUBJECT), false, [], 0, [lead], true);
     const o = String(a.body.objective);
     expect(o.length).toBeGreaterThan(DEEP_BUDGET);

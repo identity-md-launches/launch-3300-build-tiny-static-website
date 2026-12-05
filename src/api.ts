@@ -2,6 +2,7 @@
  * Reads results from IMD's public, browser-open routes, with an IPFS fallback. Result files (pages, lines, edits,
  * artifacts, logos) are kept in IndexedDB (store.ts); only small values (job ids, times, names) use localStorage.
  */
+import { PAGE_BROKEN, parsablePageJson } from "./research";
 import { keccak256, type Hex } from "viem";
 import { API } from "./config";
 import type { Completion, TaggedRequest } from "./chain";
@@ -510,8 +511,7 @@ export async function fetchGoalPage(goalId: string | null, get: typeof fetch = f
   let pageError: unknown = null;
   if (page) {
     try {
-      const text = await fetchVerifiedWith(page, get);
-      JSON.parse(text);
+      const text = parsablePageJson(await fetchVerifiedWith(page, get)).text;
       check(text);
       return { text, hash: page.hash, jobId: goalId, path: "goal" };
     } catch (e) {
@@ -521,15 +521,22 @@ export async function fetchGoalPage(goalId: string | null, get: typeof fetch = f
   const report = files.find((f) => f.path === "artifacts/goal/writeup/report.md") ?? files.find((f) => /writeup\/.*\.md$/.test(f.path ?? ""));
   try {
     if (!report) throw new Error(page ? "The goal lists no write-up" : "The goal lists no page file and no write-up");
-    const block = pageBlockOf(await fetchVerifiedWith(report, get));
-    if (!block) throw new Error("The write-up has no BEGIN PAGE JSON block");
-    JSON.parse(block);
+    const raw = pageBlockOf(await fetchVerifiedWith(report, get));
+    if (!raw) throw new Error("The write-up has no BEGIN PAGE JSON block");
+    let block: string;
+    try {
+      block = parsablePageJson(raw).text;
+    } catch (e) {
+      // The page data is there but does not parse even after the one repair: Activity says so, with the report link.
+      throw Object.assign(new Error(PAGE_BROKEN), { reportHash: report.hash });
+    }
     check(block);
     // The reference kept is the write-up's own listed hash, which /artifacts/<hash> serves: a later reader takes the
     // page from its BEGIN PAGE JSON block (bodies.ts PAGE_BLOCK_MARK, page.ts lineIdsOf).
     return { text: block, hash: report.hash, jobId: goalId, path: "goal", writeup: true };
   } catch (e) {
     const why = e instanceof Error ? e.message : String(e);
+    if (why === PAGE_BROKEN) throw e;
     throw new Error(pageError ? `page.json: ${pageError instanceof Error ? pageError.message : String(pageError)}; write-up: ${why}` : why);
   }
 }

@@ -51,7 +51,8 @@ describe("rebuild", () => {
     expect(t).toContain(`${VISITOR} Leads are research someone else did.`);
     expect(t).toContain("yourself. Output artifacts/page.json and artifacts/logo.png.");
     for (const s of [INFOBOX, SUMMARY, AMOUNTS]) expect(t).toContain(s);
-    expect(t).not.toContain("imd.fun");
+    // Revision 47's imd.site rule names explorer.imd.fun, where the swarm job that built a site is found.
+    expect(t.replace(/explorer\.imd\.fun/g, "")).not.toContain("imd.fun");
     // Tokens replaces Token; one Supply value per token; the Tokens value has its own 30-word limit.
     expect(t).not.toMatch(/Website, Token,/);
     expect(t).toContain("Infobox values: at most 12 words, rounded, such as 'about 4.23 million IMD'; the Tokens value at most 30 words; qualifications go in lines.");

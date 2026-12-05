@@ -16,7 +16,7 @@ import { parsePage, type Page } from "../src/page";
 import { OverviewTab, type Ui } from "../src/Record";
 import { SuggestProvider } from "../src/Suggest";
 import type { Activity } from "../src/useActivity";
-import { DEEP_DELIVERY_PREVIOUS, DEEP_DELIVERY_R42, DEEP_TEMPLATE, readDeepObjective } from "../src/bodies";
+import { DEEP_DELIVERY_PREVIOUS, DEEP_DELIVERY_R42, DEEP_DELIVERY_R46, DEEP_TEMPLATE, readDeepObjective } from "../src/bodies";
 import { fillText, scanActivity, parseActivity, BudgetSpent, type ActivityEvent, type LogBudget } from "../src/product";
 import { ensNames, meteredEnsClient } from "../src/ensBudget";
 import { sortProjects, sortHash, sortOf, SORTS } from "../src/sorting";
@@ -123,13 +123,14 @@ describe("Deep research: every delivery sentence sent read back", () => {
   const cur = DEEP_TEMPLATE.replace("<SUBJECT>", subject).replace("<PAGE>", "PAGE OBJECTIVE");
   it("the current one (revision 44), revision 42's and the earliest, nothing else", () => {
     expect(readDeepObjective(cur)).toEqual({ subject, page: "PAGE OBJECTIVE" });
-    for (const line of [DEEP_DELIVERY_PREVIOUS, DEEP_DELIVERY_R42]) {
+    for (const line of [DEEP_DELIVERY_PREVIOUS, DEEP_DELIVERY_R42, DEEP_DELIVERY_R46]) {
       const old = cur.split("\n").slice(0, 3).concat(line).join("\n");
       expect(readDeepObjective(old)).toEqual({ subject, page: "PAGE OBJECTIVE" });
     }
-    expect(readDeepObjective(cur.replace("If you cannot, say so", "If not, say so"))).toBe(null);
+    expect(readDeepObjective(cur.replace("never files", "no files"))).toBe(null);
     expect(DEEP_DELIVERY_R42).toContain("Also capture up to four screenshots (the top of each main page, 1280 by 960, no wallet connected) and the logo as PNG files");
-    expect(cur).toContain("Also deliver up to four screenshots (1280 by 960, no wallet connected) and the logo as PNG, each listed in the page JSON with its sha256. If you cannot, say so in notes.");
+    expect(DEEP_DELIVERY_R46).toContain("Also deliver up to four screenshots (1280 by 960, no wallet connected) and the logo as PNG, each listed in the page JSON with its sha256. If you cannot, say so in notes.");
+    expect(cur).not.toContain("screenshots"); // revision 47: pictures are their own job
   });
 });
 

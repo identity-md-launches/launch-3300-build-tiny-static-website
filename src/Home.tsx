@@ -525,6 +525,8 @@ export function Home({ items, error, loading, retrying, cached, digests, logos, 
     const pages = graphPages(all);
     return { counts: new Map(all.map((s) => [s.id, buildsOn(s.id, pages).length] as const)), counting: busy || (reading?.size ?? 0) > 0 };
   }, [all, busy, reading]);
+  // Used by is hidden while every value is 0 (revision 47).
+  const showUsed = [...usedCounts.counts.values()].some((n) => n > 0);
   const shown = sortProjects(filtered, sort, facts);
   // Twelve apps or fewer: one Apps section. More: Recently updated (three cards) above it; no app appears twice.
   const sections = useMemo(() => homeSections(all), [all]);
@@ -727,8 +729,10 @@ export function Home({ items, error, loading, retrying, cached, digests, logos, 
       <BuiltOnCards things={shared} picked={builtOn?.id ?? null} pick={(t) => { setBuiltOn(t); setLimit(PAGE_ROWS); if (t) document.getElementById("apps-title")?.scrollIntoView({ block: "start" }); }} />
 
       <div className="home-list home-sec">
-        <h2 className="list-title" id="apps-title">Apps</h2>
-        {items !== null && all.length > 0 && <p className="totals-line num quiet small" aria-live="polite">{countsReady ? <TotalsLine text={totalsText(all)} /> : someCounts ? <TotalsLine text={`About ${totalsText(all)}`} /> : `${plural(all.length, "app")}.`}</p>}
+        <div className="apps-head">
+          <h2 className="list-title" id="apps-title">Apps</h2>
+          {items !== null && all.length > 0 && <p className="totals-line num quiet small" aria-live="polite">{countsReady ? <TotalsLine text={totalsText(all)} /> : someCounts ? <TotalsLine text={`About ${totalsText(all)}`} /> : `${plural(all.length, "app")}.`}</p>}
+        </div>
         {error && items !== null && (
           <p className="error">
             Unable to read the chain: {error}.{" "}
@@ -740,11 +744,14 @@ export function Home({ items, error, loading, retrying, cached, digests, logos, 
         ) : all.length ? (
           <>
             {cached && loading && <p className="small" role="status">Shown from this browser. Reading newer blocks…</p>}
-            <div className="list-bar apps-bar">
-              <ListSort sort={sort} setSort={setSort} />
-              <AppsSwitch view={homeView} set={setHomeView} />
+            {/* One toolbar (revision 47): chips left, Sort by and Cards | Table | Map right, all 36 px on one line. */}
+            <div className="apps-toolbar">
+              <FilterChips rows={filteredAll} all={all.length} needs={needs} saved={savedRows} view={view} set={(v) => { setView(v); setLimit(PAGE_ROWS); }} cat={liveCat} setCat={(c) => { setCat(c); setLimit(PAGE_ROWS); }} checking={pendingReads} />
+              <div className="apps-controls">
+                <ListSort sort={sort} setSort={setSort} />
+                <AppsSwitch view={homeView} set={setHomeView} />
+              </div>
             </div>
-            <FilterChips rows={filteredAll} all={all.length} needs={needs} saved={savedRows} view={view} set={(v) => { setView(v); setLimit(PAGE_ROWS); }} cat={liveCat} setCat={(c) => { setCat(c); setLimit(PAGE_ROWS); }} checking={pendingReads} />
             {builtOn && (
               <p className="built-filter">
                 <span>Built on {builtOn.name}</span>
@@ -770,12 +777,13 @@ export function Home({ items, error, loading, retrying, cached, digests, logos, 
                         <th scope="col">App</th>
                         <th scope="col">In charge</th>
                         <th scope="col">Built on</th>
-                        <th scope="col">Used by</th>
+                        {showUsed && <th scope="col" className="num">Used by</th>}
+                        <th scope="col" className="star-col"><span className="sr-only">Save</span></th>
                       </tr>
                     </thead>
                     <tbody>
                       {shownBuilt.slice(0, limit).map((s) => (
-                        <AppRow key={s.id} s={s} used={usedCounts.counting && !usedCounts.counts.get(s.id) ? null : (usedCounts.counts.get(s.id) ?? 0)} />
+                        <AppRow key={s.id} s={s} used={usedCounts.counting && !usedCounts.counts.get(s.id) ? null : (usedCounts.counts.get(s.id) ?? 0)} showUsed={showUsed} />
                       ))}
                     </tbody>
                   </table>

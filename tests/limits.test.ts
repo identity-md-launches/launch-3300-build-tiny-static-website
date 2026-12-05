@@ -89,7 +89,9 @@ describe("every objective fits its order", () => {
     expect(o.length).toBeLessThanOrEqual(2800);
   });
   it("keeps the picture request in its short form", () => {
-    expect(DEEP_TEMPLATE).toContain("Also deliver up to four screenshots (1280 by 960, no wallet connected) and the logo as PNG, each listed in the page JSON with its sha256. If you cannot, say so in notes.");
+    // Revision 47: a Deep run hands back only its report; pictures are their own job (src/research.ts).
+    expect(DEEP_TEMPLATE).not.toMatch(/screenshot|logo|PNG/i);
+    expect(DEEP_TEMPLATE.split("\n")[3]).toBe("Paste the page JSON in full in the write-up between a line BEGIN PAGE JSON and a line END PAGE JSON. You hand back only the write-up, never files.");
     expect(DEEP_TEMPLATE.split("\n")[1]).toBe("Research only: build nothing, deploy nothing, publish nothing and open no other job.");
   });
 });

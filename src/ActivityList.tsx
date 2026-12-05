@@ -1,3 +1,4 @@
+import { PAGE_BROKEN } from "./research";
 import { cleanQuestion, questionAnchor } from "./questions";
 import { localDateTime } from "./dates";
 /** Every paid request of this site, newest first, with its state, refusal reason, panel answer, source outcomes or edit verdicts. */
@@ -34,6 +35,7 @@ function what(a: Activity) {
   if (isEditJob(a.req)) return "Edit";
   if (isChangesJob(a.req)) return (!a.notRead && changesOutcome(a)) || "Changes";
   if (isPageJob(a.req)) return "Page rebuild";
+  if (a.req.kind === "pictures") return "Pictures";
   return "Job";
 }
 
@@ -339,7 +341,20 @@ export function ActivityList({ items, error, loading, reload, shown }: ReturnTyp
                 )}
                 {isSourceJob(a.req) && a.sources && <p className="small">{onTop ? `${plural(a.sources.lines.length, "line")} added to the record` : `${plural(a.sources.lines.length, "line")} in result`}</p>}
                 {a.sources?.tooLarge ? <p className="warn" role="note">{tooLargeText(a.sources.tooLarge)}</p> : null}
-                {a.sourcesError && isFailedDeep(a) ? (
+                {a.sourcesError === PAGE_BROKEN && isFailedDeep(a) ? (
+                  <p className="error">
+                    The research came back but its page data is broken. Nothing was shown.{" "}
+                    {a.reportHash ? (
+                      <a href={artifactUrl(a.reportHash)} target="_blank" rel="noopener noreferrer">
+                        Open the report
+                      </a>
+                    ) : a.jobId ? (
+                      <a href={jobLink(a.jobId, a.req.transactionHash)} target="_blank" rel="noopener noreferrer">
+                        Open the report
+                      </a>
+                    ) : null}
+                  </p>
+                ) : a.sourcesError && isFailedDeep(a) ? (
                   <p className="error">
                     {a.sourcesError}.{" "}
                     {a.jobId ? (

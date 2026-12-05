@@ -1,3 +1,7 @@
+import { PicturesOffer, PicturesPrice } from "./Pictures";
+import { PICTURES_EVENT } from "./research";
+import { PICTURES } from "./requests/pictures";
+import { askFor as askForKind } from "./requests/ask";
 import { MapView } from "./Explorer";
 import { graphPages } from "./model";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -863,6 +867,12 @@ export const SENT_TEXT = "Sent to the swarm.";
  */
 function SendBar({ sent, state, items, jobs, onDone }: { sent: SentNote; state: SendState; items: Activity[] | null; jobs: SentJobs; onDone: () => void }) {
   const link = sentLink(sent.hash, items, jobs);
+  // "Sent to the swarm" goes after 8 seconds, or when closed (revision 47). Waiting and reverted stay until closed.
+  useEffect(() => {
+    if (state !== "done") return;
+    const t = window.setTimeout(onDone, 8000);
+    return () => window.clearTimeout(t);
+  }, [state, onDone]);
   return (
     <div className={`send-bar${state === "reverted" ? " send-bar-error" : ""}`} role={state === "reverted" ? "alert" : "status"}>
       <p>
@@ -881,7 +891,9 @@ function SendBar({ sent, state, items, jobs, onDone }: { sent: SentNote; state: 
           </>
         )}
       </p>
-      <button type="button" className="x" aria-label="Dismiss" onClick={onDone}>×</button>
+      <button type="button" className="x send-x" aria-label="Dismiss" onClick={onDone}>
+        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
+      </button>
     </div>
   );
 }
@@ -1056,6 +1068,7 @@ function SubjectView({ subject, items, allItems, activity, route, onAsk, researc
       {route.tab === "activity" && <ActivityList {...activity} items={allItems} shown={rec} subject={subject} />}
       {route.tab === "contribute" && <ContributeTab onAsk={onAsk} researchPrice={researchPrice} firstPrice={firstPrice} rec={rec} onRefresh={refresh} refreshing={activity.loading} items={items} unreadable={unreadableCount(allItems ?? [])} jobs={pageJobs} />}
       <TrayBar rec={rec} quote={changesQuote} onAsk={onAsk} />
+      <PicturesOffer subject={subject} items={allItems} page={rec.page} />
     </SuggestProvider>
   );
 }
@@ -1137,6 +1150,15 @@ export default function App() {
       else setNotOpened({ ask: a, why: notOpenedText(r, a) });
     });
   }, []);
+  // Add pictures (side column, card menu, tray): the single-job request limited to pictures (revision 47).
+  useEffect(() => {
+    const on = (e: Event) => {
+      const subject = (e as CustomEvent<string>).detail;
+      if (typeof subject === "string" && subject) openAsk(askForKind(PICTURES, { subject }, { title: `Add pictures of ${subject}`, subject }));
+    };
+    window.addEventListener(PICTURES_EVENT, on);
+    return () => window.removeEventListener(PICTURES_EVENT, on);
+  }, [openAsk]);
   const rebuildQuote = useKindPrice(REBUILD);
   const firstQuote = useKindPrice(FIRST_PAGE);
   const deepQuote = useKindPrice(DEEP);
@@ -1204,6 +1226,7 @@ export default function App() {
 
   return (
     <DeepPrice.Provider value={deepQuote.text}>
+    <PicturesPrice.Provider value={rebuildQuote.text}>
       <a className="skip" href="#root-main" onClick={(e) => { e.preventDefault(); document.getElementById("root-main")?.focus(); }}>Skip to content</a>
       <header className="top">
         <div className="top-row">
@@ -1286,6 +1309,7 @@ export default function App() {
         />
       )}
       {toast && <SendBar sent={toast} state={sendState} items={activity.items} jobs={jobs} onDone={hideToast} />}
+    </PicturesPrice.Provider>
     </DeepPrice.Provider>
   );
 }
