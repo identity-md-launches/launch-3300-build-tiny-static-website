@@ -49,6 +49,12 @@ right, sticky under the header. Below 1024px the side column sits under the page
 - **Fold** (`details.fold`): Under the hood rows, closed by default, title plus a one-line quiet summary.
 - **Tone icon**: 32px circle; green check (good), amber exclamation (care), grey question mark (open).
 
+Shared app values (clean-up pass): the image card shows "In charge:" and "Built on:" lines (`.rcard-charge`, 14 px, grey
+label), both from `appFacts` in `src/facts.ts`, and the "Needs a rebuild" chip (`.chip.chip-quiet.chip-rebuild`, dashed
+border, secondary text). The Table row and the page's side column show the same values. The side column shows that
+chip above its rows when the page is flagged. The logo on the card, the row and the page header comes from
+`pictureLogoOf`.
+
 ## Screens
 
 - **Header bar**: site name, search field "Search an app, contract, token or address", How it works (and

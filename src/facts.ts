@@ -92,6 +92,17 @@ export interface Picture {
 }
 export const pictureOf = (s: Pick<FactsSource, "shot" | "logo">): Picture => ({ slots: s.shot ? (s.shot.slots?.length ? s.shot.slots : [s.shot.slot]) : [], logo: s.logo ?? null });
 
+/**
+ * The picture's logo and its file hash: the newest pictures job's logo, else the page job's logo while the page names
+ * an icon source (a job that found no icon writes a placeholder and leaves page.logo out). The Home summary (and so the
+ * card and the Table row) and the page header both take it from here.
+ */
+export function pictureLogoOf(page: Pick<Page, "logo"> | null | undefined, latest: { logo?: string | null; logoHash?: string | null } | undefined, pics?: { logo?: string | null; logoHash?: string | null } | null): { url: string | null; hash: string | null } {
+  if (pics?.logo) return { url: pics.logo, hash: pics.logoHash ?? null };
+  if (page?.logo && latest?.logo) return { url: latest.logo, hash: latest.logoHash ?? null };
+  return { url: null, hash: null };
+}
+
 /** A slot as read: its data URL (null for an empty slot or a failed read) and its size. */
 export interface SlotRead {
   slot: number;
@@ -99,6 +110,12 @@ export interface SlotRead {
   width?: number;
   height?: number;
 }
+/** One slot as the views show it: its data URL when the read is a usable screenshot, else null. */
+export const usableUrlOf = (r: SlotRead): string | null => firstUsable([r])?.url ?? null;
+
+/** The slots a page's screenshot row shows: the usable ones in the page's order, at most three; a slot still being read (absent from urls) keeps its place. */
+export const shownSlots = <T extends { slot: number }>(listed: T[], urls: Map<number, string | null>): T[] => listed.filter((s) => urls.get(s.slot) !== null).slice(0, 3);
+
 /** The first usable screenshot among the reads, wherever it sits in the list; null when none is. */
 export const firstUsable = (reads: SlotRead[]): SlotRead | null => reads.find((r) => !!r.url && usableShot(r.width ?? 0, r.height ?? 0)) ?? null;
 
@@ -123,21 +140,25 @@ export async function readFirstUsable(slots: number[], read: (slot: number) => P
 /** The three answers the current layout needs (In plain words, In charge, Built on). */
 export const NEEDED_ANSWERS: readonly AnswerKey[] = ANSWER_KEYS;
 
-/** The answers a page gives, from its glance; a digest taken before glance.answered is read from what it kept. */
-export function answeredOf(g: FactsSource["glance"]): AnswerKey[] {
-  if (g?.answered) return g.answered;
+/**
+ * The answers a page gives, from its glance; [] for a page with no glance (no answers). null when it is not known: a
+ * digest taken before glance.answered kept only the In charge and Built on text, which says nothing about
+ * what_it_does. The digest store does not reuse such a digest (src/digest.ts), so the page is read again.
+ */
+export function answeredOf(g: FactsSource["glance"]): AnswerKey[] | null {
   if (!g) return [];
-  return [...(g.controlled || g.builtOn ? (["what_it_does"] as AnswerKey[]) : []), ...(g.controlled ? (["who_controls_it"] as AnswerKey[]) : []), ...(g.builtOn ? (["built_on"] as AnswerKey[]) : [])];
+  return g.answered ?? null;
 }
 
 /**
  * "Needs a rebuild" has one meaning: the page lacks one of the three answers the current layout needs. A complete page
- * written with older instructions is not flagged (its About this page says "Built with older instructions").
+ * written with older instructions is not flagged (its About this page says "Built with older instructions"). While the
+ * answers are not known, the page is not flagged (Home shows the filter as still checking until it is read).
  */
 export function needsRebuildOf(s: Pick<FactsSource, "hasPage" | "glance">): boolean {
   if (!s.hasPage) return false;
   const have = answeredOf(s.glance);
-  return NEEDED_ANSWERS.some((k) => !have.includes(k));
+  return have !== null && NEEDED_ANSWERS.some((k) => !have.includes(k));
 }
 
 /* ---------- All of them ---------- */

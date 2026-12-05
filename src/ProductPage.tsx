@@ -1,4 +1,4 @@
-import { appFacts, builtOnLinkNames, factsSourceOfPage, firstUsable, pageLine, upToThree, type AppFacts } from "./facts";
+import { appFacts, builtOnLinkNames, factsSourceOfPage, pageLine, shownSlots, upToThree, usableUrlOf, type AppFacts } from "./facts";
 import { cardOf } from "./model";
 /**
  * Revision 39: the project page reads like a product page. The top says what the app is and what to know before using
@@ -64,12 +64,13 @@ const linesOf = (m: Pick<RecordModel, "resolve">, ids: string[]) => ids.map((id)
 
 /* ---------- 8. Header ---------- */
 
-export function ProductHeader({ m, name, latest }: { m: RecordModel; name: string; latest: Activity | undefined }) {
+export function ProductHeader({ m, name, latest, logo }: { m: RecordModel; name: string; latest: Activity | undefined; logo?: string | null }) {
   const page = m.page;
   const chains = [...new Set((page?.contracts ?? []).filter((c) => c.status !== "test" && c.status !== "past").map((c) => chainIdOf(c.chain)).filter((x): x is number => !!x && !chainNameOf(x).startsWith("chain ")))].slice(0, 3);
   return (
     <header className="pp-head">
-      <SubjectLogo name={name} logo={latest?.logo} size={64} />
+      {/* logo: the picture's logo from the one function the card and the Table row use (src/facts.ts). */}
+      <SubjectLogo name={name} logo={logo !== undefined ? logo : latest?.logo} size={64} />
       <div className="pp-head-text">
         <h1 id="record-title" tabIndex={-1}>{name}</h1>
         <p className="pp-one"><AddrText text={pageLine(m.subject.id, page?.oneLine)} /></p>
@@ -105,7 +106,7 @@ export function ShotRow({ m, latest, name, onUsable }: { m: RecordModel; latest:
     const jobId = latest.via?.jobId ?? latest.jobId ?? null;
     for (const s of listed)
       fetchShot(latest.req, latest.completion, jobId, s.slot).then(
-        (r) => live && setUrls((u) => new Map(u).set(s.slot, firstUsable([{ slot: s.slot, ...r }])?.url ?? null)),
+        (r) => live && setUrls((u) => new Map(u).set(s.slot, usableUrlOf({ slot: s.slot, ...r }))),
         () => live && setUrls((u) => new Map(u).set(s.slot, null)),
       );
     return () => {
@@ -120,7 +121,7 @@ export function ShotRow({ m, latest, name, onUsable }: { m: RecordModel; latest:
     if (open === null && d.open) d.close();
   }, [open]);
   // The usable ones in the page's order, at most three; a slot still being read keeps its place.
-  const shown = listed.filter((s) => urls.get(s.slot) !== null).slice(0, 3);
+  const shown = shownSlots(listed, urls);
   const usable = shown.length > 0;
   useEffect(() => {
     onUsable?.(usable);
@@ -302,6 +303,7 @@ export function LatestActivity({ page }: { page: Page }) {
       const rows = r.rows;
       // ENS names use what is left of the 20 requests, every POST counted (src/ensBudget.ts): never more than 20 in all.
       const names = await ensNames(addressesIn(rows), { left: Math.max(0, ACTIVITY_MAX_REQUESTS - r.requests), sent: 0 });
+      if (r.error) console.warn("Latest activity, some blocks not read:", r.error);
       if (live) setState({ st: "done", rows, names, reachedStart: r.reachedStart, error: r.error, failed: r.chains.filter((c) => c.error && !c.unread), unread: r.chains.filter((c) => c.unread).map((c) => c.chainId) });
     })().catch((e: unknown) => {
       console.warn("Latest activity could not be read:", e instanceof Error ? e.message : e);
@@ -361,8 +363,9 @@ export function LatestActivity({ page }: { page: Page }) {
           </p>
         )}
         {state.st === "done" && state.rows.length > 0 && state.error && (
+          // The chain's name and Try again only: the node's own error goes to the console.
           <p className="error">
-            Some of the newest blocks could not be read{state.failed.length ? ` on ${state.failed.map((c) => chainNameOf(c.chainId)).join(", ")}` : ""}: {state.error}.{" "}
+            Some of the newest blocks could not be read{state.failed.length ? ` on ${state.failed.map((c) => chainNameOf(c.chainId)).join(", ")}` : ""}.{" "}
             <button type="button" className="btn btn-small" onClick={() => setRound((n) => n + 1)}>
               Try again
             </button>
@@ -677,6 +680,11 @@ export function SideColumn({ m, page, name, me, graph, noPictures = false, facts
             {saved ? "Saved" : "Save"}
           </button>
         </div>
+        {f.needsRebuild && (
+          <p className="chips">
+            <span className="chip chip-quiet chip-rebuild">Needs a rebuild</span>
+          </p>
+        )}
         <dl className="side-rows">
           {rows.map((r) => (
             <div key={r.k} className="side-row">

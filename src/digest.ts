@@ -31,6 +31,9 @@ export function splitDigests(values: unknown[]): { digests: Map<string, Digest>;
   const logos = new Map<string, string>();
   for (const v of values) {
     const o = v as Partial<Digest> & Partial<LogoEntry>;
+    // A digest whose glance does not say which answers the page gives (taken before glance.answered) is not reused:
+    // its page is read again, so "Needs a rebuild" is worked out from the page's actual answers.
+    if (o?.type === "digest" && o.hasPage && o.glance && !o.glance.answered) continue;
     if (o?.type === "digest" && typeof o.id === "string" && o.v === 9) digests.set(o.id, o as Digest);
     else if (o?.type === "digest" && typeof o.id === "string" && (o as { v?: number }).v === 8) digests.set(o.id, { ...(o as Digest), open: undefined, launched: undefined, example: o.example ?? null });
     else if (o?.type === "logo" && typeof o.hash === "string" && typeof o.url === "string" && o.url.startsWith("data:image/png;base64,")) logos.set(o.hash, o.url);

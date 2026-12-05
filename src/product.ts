@@ -5,6 +5,7 @@
  */
 import { decodeEventLog, parseAbiItem, toEventSelector, type AbiEvent } from "viem";
 import { rpcFor } from "./ask";
+import { RPCS } from "./config";
 import { isNotChecked, type CheckRow } from "./graph";
 
 export const TONES = ["good", "care", "open"] as const;
@@ -138,52 +139,149 @@ export interface ActivityRow {
 /** The pseudo-method of one batched POST that reads several blocks' headers; params are the block numbers in hex. */
 export const BLOCK_TIMES = "eth_getBlockByNumber#batch";
 
+/** What one scan learned about each public node: the last one that answered, and the widest range each one allows. */
+export interface NodeState {
+  /** chain id → the node that answered last. */
+  good: Map<number, string>;
+  /** node → the widest eth_getLogs range (in blocks) it said it allows. */
+  limits: Map<string, number>;
+}
+
 /** The POSTs one scan may still send: shared by every chain, endpoint fallback and range retry. */
 export interface LogBudget {
   left: number;
   /** POSTs sent so far. */
   sent: number;
+  /** What the scan learned about the nodes (kept across its calls). */
+  nodes?: NodeState;
 }
 export class BudgetSpent extends Error {
   constructor() {
     super("The 20 requests are used");
   }
 }
+/**
+ * A node refused the range asked for. limit is the widest range a node said it allows, when one said so; everyNode is
+ * true when every node tried refused the range (and none failed for another reason).
+ */
+export class RangeRefused extends Error {
+  constructor(message: string, readonly limit: number | null, readonly everyNode: boolean) {
+    super(message);
+  }
+}
 type Rpc = (chainId: number, method: string, params: unknown[], budget?: LogBudget) => Promise<unknown>;
 
+/** How long one node may take to answer before the next one is tried. */
+export const ACTIVITY_TIMEOUT = { ms: 6_000 };
+
+/** A refusal of the range asked for (not a rate limit). */
+export const isRangeError = (msg: string) => !/rate.?limit/i.test(msg) && /range|too many|limit|exceed|10000|max\w*\s+\d[\d,]*\s*blocks?|blocks?\s+(range|max|limit)/i.test(msg);
+
+/** The widest range a refusal names ("ranges over 100 blocks are not supported" → 100); null when it names none. */
+export function rangeLimitOf(msg: string): number | null {
+  const nums = msg
+    .replace(/0x[0-9a-f]+/gi, " ")
+    .replace(/(\d),(\d{3})/g, "$1$2")
+    .match(/\d+/g)
+    ?.map(Number)
+    .filter((n) => n >= 10 && n <= 100_000);
+  return nums?.length ? Math.min(...nums) : null;
+}
+
+/** The public nodes Latest activity tries for a chain: the chain's first public node, the Intake's nodes, then the rest. */
+export function activityRpcs(chainId: number): string[] {
+  const pub = rpcFor(chainId);
+  const intake = chainId === 1 ? RPCS.map((r) => r.url) : [];
+  return [...new Set([...pub.slice(0, 1), ...intake, ...pub.slice(1)])];
+}
+
+/** The block range an eth_getLogs call asks for, in blocks; null for any other call. */
+const spanOfCall = (method: string, params: unknown[]): number | null => {
+  if (method !== "eth_getLogs") return null;
+  const q = params[0] as { fromBlock?: string; toBlock?: string } | undefined;
+  if (!q?.fromBlock || !q.toBlock) return null;
+  return Number(BigInt(q.toBlock) - BigInt(q.fromBlock)) + 1;
+};
+
+/** A node's error message from its answer body: the JSON-RPC error message when there is one. */
+const messageOf = (body: string): string => {
+  try {
+    const j = JSON.parse(body) as { error?: { message?: string } | string; message?: string };
+    return (typeof j.error === "string" ? j.error : j.error?.message) || j.message || "";
+  } catch {
+    return "";
+  }
+};
+
 /**
- * One JSON-RPC call on the chain's public RPCs, the first that answers. With a budget, every POST (eth_blockNumber,
- * eth_getLogs, a batch of block reads), a fallback endpoint included, is charged to it before it is sent; an empty
- * budget throws BudgetSpent.
+ * One JSON-RPC call on the chain's public nodes, the first that answers, each given ACTIVITY_TIMEOUT to answer. With a
+ * budget, every POST (eth_blockNumber, eth_getLogs, a batch of block reads), a fallback node included, is charged to it
+ * before it is sent; an empty budget throws BudgetSpent. The node that answered last is tried first; a node that said it
+ * allows a narrower range than asked is skipped. A range refusal from any node is kept (with the limit it named) and
+ * thrown as RangeRefused when no node answered, so the window can be read again, narrower, on a node that allows it;
+ * the error of a node that failed for another reason (HTTP 403, a timeout) never hides it.
  */
 export const publicRpc: Rpc = async (chainId, method, params, budget) => {
-  const urls = rpcFor(chainId);
-  if (!urls.length) throw new Error(`no public RPC for chain ${chainId}`);
+  const all = activityRpcs(chainId);
+  if (!all.length) throw new Error(`no public RPC for chain ${chainId}`);
+  const nodes = budget?.nodes;
+  const span = spanOfCall(method, params);
+  const fits = (u: string) => span === null || !nodes?.limits.has(u) || nodes.limits.get(u)! >= span;
+  const good = nodes?.good.get(chainId);
+  const known = all.filter((u) => span !== null && nodes?.limits.has(u) && fits(u));
+  const urls = [...new Set([...(good && fits(good) ? [good] : []), ...known, ...all])].filter(fits);
+  if (!urls.length) {
+    const widest = Math.max(...all.map((u) => nodes?.limits.get(u) ?? 0));
+    throw new RangeRefused("No node allows this range", widest || null, true);
+  }
   let last: unknown = null;
+  let range = null as { msg: string; limit: number | null } | null;
+  let other = false;
   const batch = method === BLOCK_TIMES;
   for (const url of urls) {
     if (budget) {
-      if (budget.left <= 0) throw last instanceof Error ? last : new BudgetSpent();
+      if (budget.left <= 0) break;
       budget.left--;
       budget.sent++;
     }
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), ACTIVITY_TIMEOUT.ms);
     try {
       // A batch of block reads is one POST: a JSON-RPC array, answered in any order.
       const body = batch ? params.map((b, i) => ({ jsonrpc: "2.0", id: i + 1, method: "eth_getBlockByNumber", params: [b, false] })) : { jsonrpc: "2.0", id: 1, method, params };
-      const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: ctl.signal });
+      if (!r.ok) {
+        // The JSON-RPC error a node sends with a 4xx or 5xx is read too: it may name the range the node allows.
+        const msg = messageOf(await r.text().catch(() => ""));
+        throw new Error(`HTTP ${r.status}${msg ? `: ${msg}` : ""}`);
+      }
+      let result: unknown;
       if (batch) {
         const list = (await r.json()) as { id?: number; result?: unknown }[];
         if (!Array.isArray(list)) throw new Error("No batch answer");
-        return params.map((_, i) => list.find((x) => x?.id === i + 1)?.result ?? null);
+        result = params.map((_, i) => list.find((x) => x?.id === i + 1)?.result ?? null);
+      } else {
+        const j = (await r.json()) as { result?: unknown; error?: { message?: string } };
+        if (j.error) throw new Error(j.error.message || "RPC error");
+        result = j.result;
       }
-      const j = (await r.json()) as { result?: unknown; error?: { message?: string } };
-      if (j.error) throw new Error(j.error.message || "RPC error");
-      return j.result;
+      nodes?.good.set(chainId, url);
+      return result;
     } catch (e) {
-      last = e;
+      const msg = ctl.signal.aborted ? `${url} did not answer in time` : e instanceof Error ? e.message : String(e);
+      last = new Error(msg);
+      if (span !== null && isRangeError(msg)) {
+        const limit = rangeLimitOf(msg.replace(/^HTTP \d+: /, ""));
+        if (limit !== null && limit < span) nodes?.limits.set(url, limit);
+        if (!range || (limit !== null && (range.limit === null || limit > range.limit))) range = { msg, limit: limit !== null && limit < span ? limit : range?.limit ?? null };
+      } else other = true;
+    } finally {
+      clearTimeout(timer);
     }
   }
+  const refused = range as { msg: string; limit: number | null } | null;
+  if (refused) throw new RangeRefused(refused.msg, refused.limit, !other);
+  if (last === null && budget && budget.left <= 0) throw new BudgetSpent();
   throw last instanceof Error ? last : new Error("The RPC did not answer");
 };
 
@@ -198,10 +296,8 @@ interface RawLog {
   logIndex: string;
 }
 
-const isRangeError = (msg: string) => /range|too many|limit|exceed|10000|block/i.test(msg);
-
 /** At most this many POSTs for one call, endpoint fallbacks included: each public node of the chain is tried in turn. */
-export const ACTIVITY_CALL_POSTS = 4;
+export const ACTIVITY_CALL_POSTS = 5;
 
 interface ChainScan {
   chainId: number;
@@ -240,13 +336,14 @@ export async function scanActivity(
   mainChain: number | null = null,
 ): Promise<{ rows: ActivityRow[]; requests: number; reachedStart: boolean; error: string | null; chains: { chainId: number; error: string | null; unread?: boolean }[] }> {
   const budget: LogBudget = { left: ACTIVITY_MAX_REQUESTS, sent: 0 };
+  const nodes: NodeState = { good: new Map(), limits: new Map() };
   /**
    * One call. It may spend at most `budget.left - keep` POSTs (and at most ACTIVITY_CALL_POSTS, so one endpoint
    * fallback chain cannot use the others' share): the POSTs kept back are other chains' reserved first reads. Every
    * POST, fallbacks included, is charged; a custom rpc that charges nothing is charged one.
    */
   const call = async (chainId: number, method: string, params: unknown[], keep = 0) => {
-    const sub: LogBudget = { left: Math.min(ACTIVITY_CALL_POSTS, budget.left - keep), sent: 0 };
+    const sub: LogBudget = { left: Math.min(ACTIVITY_CALL_POSTS, budget.left - keep), sent: 0, nodes };
     if (sub.left <= 0) throw new BudgetSpent();
     try {
       return await rpc(chainId, method, params, sub);
@@ -327,11 +424,17 @@ export async function scanActivity(
         }
         const msg = e instanceof Error ? e.message : String(e);
         c.err = msg;
-        if (c.span > 50 && isRangeError(msg)) {
-          // Never widen past a range that was refused.
-          c.maxSpan = Math.max(50, Math.floor(c.span / 2));
-          c.span = c.maxSpan;
-          continue;
+        const refused = e instanceof RangeRefused ? e : isRangeError(msg) ? new RangeRefused(msg, rangeLimitOf(msg), true) : null;
+        if (refused) {
+          // The same window again, narrower: as wide as a node said it allows, else half. Only when every node refused
+          // the range is the chain's widest window lowered; otherwise the next windows go back to 2,000 blocks on the
+          // nodes that allow it.
+          const next = refused.limit !== null && refused.limit < c.span ? refused.limit : c.span > 50 ? Math.max(50, Math.floor(c.span / 2)) : c.span;
+          if (next < c.span) {
+            if (refused.everyNode) c.maxSpan = next;
+            c.span = next;
+            continue;
+          }
         }
         c.read = c.done = true;
         return true;
@@ -339,7 +442,6 @@ export async function scanActivity(
       c.read = true;
       c.unread = false;
       c.err = null;
-      let found = 0;
       for (const l of logs) {
         const cands = c.bySel.get(String(l.topics?.[0] ?? "").toLowerCase()) ?? [];
         const hit = cands.find((x) => x.e.address === String(l.address).toLowerCase());
@@ -348,15 +450,15 @@ export async function scanActivity(
           const d = decodeEventLog({ abi: [hit.abi], topics: l.topics as [`0x${string}`, ...`0x${string}`[]], data: l.data });
           const args = (Array.isArray(d.args) ? {} : d.args) as Record<string, unknown>;
           rows.push({ key: `${c.chainId}:${l.transactionHash}:${l.logIndex}`, chainId: c.chainId, block: Number(BigInt(l.blockNumber)), logIndex: Number(BigInt(l.logIndex)), tx: l.transactionHash, entry: hit.e, args });
-          found++;
         } catch {
           // A log that does not decode with the page's signature is left out.
         }
       }
       if (from <= c.floor) c.reached = c.done = true;
       c.to = from - 1;
-      // Few results: widen the next window again, never past 2,000 blocks or the last range that was refused.
-      if (!found) c.span = Math.min(c.maxSpan, c.span * 2);
+      // The next window is as wide again as the chain allows (2,000 blocks, or what every node refused): a narrower
+      // retry was for the one node that allows it, and the others serve 2,000 blocks.
+      c.span = c.maxSpan;
       return true;
     }
   };

@@ -1,4 +1,4 @@
-import { appFacts, factsSourceOfPage, pageLine } from "./facts";
+import { appFacts, factsSourceOfPage, pageLine, pictureLogoOf } from "./facts";
 import { HistoryList, hasPictures } from "./Pictures";
 import { newestPictures } from "./research";
 import { GoodToKnowSection, LatestActivity, PlainWords, ProductHeader, ShotRow, SideColumn, StatusMark, UnderTheHood } from "./ProductPage";
@@ -1443,6 +1443,8 @@ export function OverviewTab({ m, ui, items, subjects, chainError = null, retryin
   // Whether the screenshot row ended up with a usable picture: a listed screenshot that fails its check counts as none.
   const [shotsUsable, setShotsUsable] = useState(true);
   const headLatest = latest && pics?.logo ? { ...latest, logo: pics.logo } : latest ?? (pics?.logo ? pics : undefined);
+  // In charge, Built on, the picture and the flag, worked out once for the header and the side column (src/facts.ts).
+  const facts = page ? appFacts(factsSourceOfPage(m.subject.id, page, cardOf(page, latest, pics), pictureLogoOf(page, latest, pics).url), graph) : null;
   const keyFactsNode = useKeyFacts(m).rows.some((r) => !HOOD_ELSEWHERE.test(r.label.trim())) ? <KeyFacts m={m} ui={ui} exclude={HOOD_ELSEWHERE} bare /> : null;
   const moreFactsNode = keyFactsNode || page?.history?.length ? (
     <>
@@ -1452,7 +1454,7 @@ export function OverviewTab({ m, ui, items, subjects, chainError = null, retryin
   ) : null;
   return (
     <section className="tab ov-page" aria-labelledby="record-title">
-      <ProductHeader m={m} name={name} latest={headLatest} />
+      <ProductHeader m={m} name={name} latest={headLatest} logo={facts ? facts.picture.logo : undefined} />
       {page?.app && (
         // On a phone the main action follows the name and one line at full width; from 64rem it sits in the side box.
         <a className="btn btn-primary btn-wide pp-open-phone" href={page.app.url} target="_blank" rel="noopener noreferrer">
@@ -1552,7 +1554,7 @@ export function OverviewTab({ m, ui, items, subjects, chainError = null, retryin
             <PlainWords page={page} openLines={ui.openLines} />
             <GoodToKnowSection m={m} page={page} openLines={ui.openLines} />
           </div>
-          <SideColumn m={m} page={page} name={name} me={me} graph={graph} facts={appFacts(factsSourceOfPage(m.subject.id, page, cardOf(page, latest, pics), latest?.logo ?? null), graph)} noPictures={!hasPictures(page, pics) || !shotsUsable} />
+          <SideColumn m={m} page={page} name={name} me={me} graph={graph} facts={facts!} noPictures={!hasPictures(page, pics) || !shotsUsable} />
           <div className="pp-main pp-shots-wrap">
             <ShotRow m={shotM} latest={shotLatest} name={name} onUsable={setShotsUsable} />
           </div>

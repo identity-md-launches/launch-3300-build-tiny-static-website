@@ -43,7 +43,99 @@ the export works under an IPFS gateway subpath or an ENS name. Routing is by has
 - Old links open imd.fun: `#record`, `#actions`, `#add-sources`, `#activity`, `#line-…` and `#source-N` go to the
   same place under `#/s/imd.fun/…`.
 
-## Published build (revision 47, current)
+## Clean-up pass: published build (current)
+
+**Build.** The committed `dist/` was built with `npm run build` (`tsc --noEmit`, then `vite build`, Node 24.21.0) after
+this revision's last source change. It sits on top of commit `aab8840`, and its commit is the one this revision is
+submitted as. `dist/index.html` loads `./assets/index-BUIBqNEc.js` (SHA-256 `80157ce5fd19e0ffa4ba8277bfd75f65de59839d38f580ab75491d108c10dafb`, 1,157.92 kB) and
+`./assets/index-BKQ5RHmg.css`. On demand it also loads `walletRuntime-C8FroyHa.js` and `ccip-8btk9cno.js`. All asset URLs are relative.
+https://swarmpedia.imd.site was still serving the previous job's export (`index-dyrMkUDA.js`, from `353f005`) when
+this was written. The plane pins and names this export only after the job is done, so no measurement below comes from
+the public URL. They were all taken on this `dist/`, served as static files.
+
+**Deep character count.** I counted it with the shipped `rebuildAsk` (`src/App.tsx`), with an empty prior, a first
+page, Deep and no links. The objective is **1,145 characters**, both for a 1-character subject and for the 100-character
+subject `'a'.repeat(47)+'.'+'b'.repeat(30)+'.compute.amazonaws.com'`. The subject goes in the request tag, not in the
+objective text. The goal limit is 3,000 and the site's budget is 2,800. The 1,424 and 1,548 figures further down come
+from older builds.
+
+**Item 11: measured on this build** (Playwright, Chromium headless shell 1248, 1280×900 and 390×900, script
+`test/scratch/measure.mjs`, which is not submitted). Record reads went to the live public addresses through
+`tests/browser/harness.mjs`. For the run below, Ethereum JSON-RPC calls were relayed to a paid read-only Ethereum
+endpoint on the build machine. The "Latest activity" run was repeated without that relay, so the calls went to the
+public nodes themselves.
+
+Each row shows the values on the card at 1280. "Table" and "Page" say whether the Table row and the page's side column
+show the same three values. The last column says whether all three surfaces agree at both 1280 and 390.
+
+| App | In charge (card) | Built on (card) | Needs a rebuild (card) | Table | Page | Same at 1280 and 390 |
+| --- | --- | --- | --- | --- | --- | --- |
+| changeme | Fixed contract; separate service controls | Ethereum, IMD Intake, IMD | no | same | same | yes |
+| fivewords | Nobody can change the collection’s rules. | Ethereum, Identity MD Intake | no | same | same | yes |
+| IMD (Identity.md) | – | – | yes | same | same | yes |
+| Tacit | – | – | yes | same | same | yes |
+| Nous Research | – | – | yes | same | same | yes |
+| Zora | – | – | yes | same | same | yes |
+| Uniswap | – | – | yes | same | same | yes |
+| Ethereum Name Service (ENS) | – | – | yes | same | same | yes |
+| imdUSD / INFER Protocol | – | – | yes | same | same | yes |
+
+The "Needs a rebuild" filter reads **7** at 1280 and **7** at 390. Seven cards, seven Table rows and seven project
+pages carry the chip. The two complete pages (changeme, fivewords) carry none.
+
+| Measure | 1280 | 390 |
+| --- | --- | --- |
+| Toolbar bottom to first card, no search / search "changeme" | 16 px / 16 px | 16 px / 16 px |
+| Toolbar bottom to table box, no search / search "changeme" | 16 px / 16 px | 16 px / 16 px |
+| Page width (no sideways scroll) | 1280 | 390 |
+| Script errors | none | none |
+| Latest activity on `/#/s/changeme.imd.site` | Events, newest first: "Batch 3 became version 3. 1 day ago · Transaction", "pegzeus.eth added wish 4 to batch 3. 1 day ago", "Batch 2 became version 2. 2 days ago" and older ones. eth_getLogs went to ethereum-rpc.publicnode.com in 2,000-block windows. | the same list |
+
+Latest activity showed the same list both with and without the relay. The harness turns a node's HTTP error into a
+JSON-RPC error, so a real HTTP 403 or a timeout from a public node was not reproduced in the browser. That sequence is
+covered by the unit test below instead.
+
+### Review findings fixed in this revision
+
+- **Latest activity** (`src/product.ts` `publicRpc`, `scanActivity`). A node's JSON-RPC error is now read from 4xx and
+  5xx bodies too. A range refusal from any node is kept, with the limit it names (dRPC: 100 blocks), even when the last
+  node fails for another reason. That window is read again at that width, then the reader goes back to 2,000-block
+  windows. A node that said it allows less than the window is skipped. Each node gets 6 s (`ACTIVITY_TIMEOUT`). For
+  Ethereum the nodes are PublicNode, then the Intake's own nodes (Tenderly, MEV Blocker), then LlamaRPC, dRPC and 1RPC,
+  at most 5 per call. Every attempt counts against the 20 requests. A partly read result now shows only the chain and
+  Try again; the node's error goes to the console (`src/ProductPage.tsx`).
+- **Quick page with `{}`** (`src/useActivity.ts` `readQuickPage`). A single job's page file gets the same shape check
+  as a Deep page, after the one repair. JSON that parses but holds no page now gives the broken-data line with the
+  report link, and the last good page stays.
+- **Cached digests** (`src/facts.ts` `answeredOf`, `src/digest.ts` `splitDigests`). A stored digest whose glance does
+  not list its answers is no longer reused, so its page is read again and the flag comes from the actual answer keys.
+  While the answers are unknown, nothing is flagged and the filter shows its existing "still checking" state.
+- **Card Built on, page flag, one logo** (`src/HomeViews.tsx`, `src/ProductPage.tsx`, `src/Record.tsx`, `src/model.ts`).
+  Cards show "Built on: …" from `appFacts`. The side column shows the existing "Needs a rebuild" chip when
+  `facts.needsRebuild`. The logo comes from one function (`pictureLogoOf`), used by the Home summary (card and row) and
+  by the page header.
+- **Agreement test** (`tests/cleanup.test.ts`). For every stored page, the test renders the real card (`RecentCard`),
+  the real Table row (`AppRow`), the side column (`SideColumn`) and the page header (`ProductHeader`). It compares In
+  charge, Built on, the flag chip, the logo shown, and the card's screenshot against the screenshot row's first pick.
+  The screenshot reads are deterministic, and only the last listed slot is usable. Further tests cover the old-digest
+  case, Quick `{}`, and the review's refusal sequence: 403s, a 525, two stalled nodes and dRPC's 100-block refusal in
+  an HTTP 400 body.
+
+### Checks run after the last source change
+
+| Command | Result |
+| --- | --- |
+| `npm run build` (includes `tsc --noEmit`) | passed, no type errors |
+| `npx vitest run` | 57 files, 801 tests passed |
+| `node .imd/reads/skills/design-critic/scripts/taste.mjs --out test/scratch/taste` | 16 of 16 checks passed (render, layout, targets, contrast, type sizes, copy budget 45 words at 390 against a bar of 60, share tags) |
+| `test/scratch/measure.mjs` | the numbers in the tables above |
+
+Better Interface coverage in this pass: the card's "Built on" line reuses the existing `rcard-charge` style (14 px,
+grey label), and the side column's chip reuses `chip chip-quiet chip-rebuild`. No new tokens, sizes or text were added.
+The rendered checks above ran in Chromium only, not in WebKit or on real phones. No wallet was connected, no order was
+placed and no transaction was sent.
+
+## Published build (revision 47, superseded)
 
 The committed `dist/` was built by `npm run build` (`tsc --noEmit`, then `vite build`, Node 24.21.0) after this
 revision's last source change. `dist/index.html` loads `./assets/index-DVtM8ukb.js` (entry bundle, 1,138.33 kB) and

@@ -255,11 +255,13 @@ function CardPicturesMenu({ id, name }: { id: string; name: string }) {
 }
 
 /** One image card: screenshot (or the logo on a tinted tile), logo, name, category, one_line, In charge and the first good_to_know. */
-export function RecentCard({ s, items }: { s: SubjectSummary; items: Activity[] | null }) {
-  const shot = useCardShot(s, items);
+export function RecentCard({ s, items, shot: given }: { s: SubjectSummary; items: Activity[] | null; shot?: string | null }) {
+  // given: the screenshot already read (tests); otherwise read here, the first usable one wherever it is listed.
+  const read = useCardShot(s, items);
+  const shot = given !== undefined ? given : read;
   const href = subjectHref(s.id);
   const isNew = versionsOf(s.id, items) === 1;
-  // In charge, the line and the flag from the one function the Table row and the side column use (src/facts.ts).
+  // In charge, Built on, the line, the picture and the flag from the one function the Table row and the side column use (src/facts.ts).
   const f = appFacts(s, useContext(GraphNamesContext));
   const charge = f.inCharge;
   const [unusable, setUnusable] = useState<string | null>(null);
@@ -305,6 +307,11 @@ export function RecentCard({ s, items }: { s: SubjectSummary; items: Activity[] 
         {charge && (
           <p className="rcard-charge">
             <span className="quiet">In charge:</span> {charge}
+          </p>
+        )}
+        {f.builtOnText && (
+          <p className="rcard-charge rcard-built">
+            <span className="quiet">Built on:</span> {f.builtOnText}
           </p>
         )}
         {s.glance?.good && <p className="rcard-good">{s.glance.good}</p>}

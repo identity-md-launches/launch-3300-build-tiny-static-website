@@ -1,4 +1,4 @@
-import { PAGE_BROKEN, parsePictures, type PicturesResult } from "./research";
+import { PAGE_BROKEN, parsablePageJson, parsePictures, type PicturesResult } from "./research";
 import { fetchGoalPage, goalIdOf, registerPageMedia } from "./api";
 import { DEEP_UNREADABLE } from "./config";
 /**
@@ -246,7 +246,7 @@ export async function follow(req: TaggedRequest, completion: Completion | undefi
         edit = parseEdit(f.text);
         sources = edit.data;
       } else if (name === "page") {
-        page = parsePage(f.text, domainOfId(req.subject), req.subject);
+        page = readQuickPage(f.text, req.subject);
         registerPageMedia(req.requestId, page);
         via = { jobId: f.jobId, path: f.path };
         // The logo file is shown only when the page says where it came from (page.logo). A job that found no
@@ -278,6 +278,16 @@ export async function follow(req: TaggedRequest, completion: Completion | undefi
   const hasAnswer = req.action.startsWith("oracle.") && state === "completed" && !!oracleId;
   const read = mode === "meta" ? !hasFiles : !(hasFiles || hasAnswer) || withFiles;
   return { req, completion, state, time, ens, jobId, oracle, refusal, sources, sourcesError, edit, changes, fileHash, ...(writeup ? { writeup } : {}), page, via, rejected, doneTime, logo, logoError, logoHash, shotRef, filesRead: read, notRead, ...(pictures ? { pictures } : {}), ...(reportHash ? { reportHash } : {}) };
+}
+
+/**
+ * A single page job's page file as a page. The same shape check as a Deep page, after the one repair: JSON that parses
+ * but holds no page ("{}", no subject name) cannot make a record and throws PAGE_BROKEN, like JSON that does not parse,
+ * so Activity shows the broken-data line with the report link and the last good page stays.
+ */
+export function readQuickPage(text: string, subject: string): Page {
+  if (pageShapeError(parsablePageJson(text).text)) throw new Error(PAGE_BROKEN);
+  return parsePage(text, domainOfId(subject), subject);
 }
 
 /**

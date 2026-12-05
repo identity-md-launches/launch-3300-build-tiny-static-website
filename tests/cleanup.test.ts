@@ -7,15 +7,17 @@ import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { appFacts, factsSourceOfPage, firstUsable, needsRebuildOf, pictureOf, readFirstUsable } from "../src/facts";
+import { answeredOf, appFacts, declaredShots, factsSourceOfPage, firstUsable, needsRebuildOf, pictureLogoOf, pictureOf, readFirstUsable, shownSlots, usableUrlOf } from "../src/facts";
+import { splitDigests } from "../src/digest";
 import { AppRow, GraphNamesContext, RecentCard } from "../src/HomeViews";
 import { cardOf, graphPages, type RecordModel, type SubjectSummary } from "../src/model";
 import type { Page } from "../src/page";
-import { ACTIVITY_CHUNK, ACTIVITY_FAILED, ACTIVITY_MAX_REQUESTS, parseActivity, publicRpc, scanActivity, type ActivityEvent } from "../src/product";
-import { SideColumn } from "../src/ProductPage";
+import { ACTIVITY_CHUNK, ACTIVITY_FAILED, ACTIVITY_MAX_REQUESTS, ACTIVITY_TIMEOUT, activityRpcs, parseActivity, publicRpc, scanActivity, type ActivityEvent } from "../src/product";
+import { toEventSelector } from "viem";
+import { ProductHeader, SideColumn } from "../src/ProductPage";
 import { PAGE_BROKEN } from "../src/research";
 import { ACTIONS } from "../src/config";
-import { isFailedPage } from "../src/useActivity";
+import { isFailedPage, readQuickPage } from "../src/useActivity";
 
 interface Stored {
   id: string;
@@ -25,67 +27,132 @@ interface Stored {
 }
 const stored = JSON.parse(readFileSync("tests/fixtures/pages.json", "utf8")) as Stored[];
 
-/** A Home summary of a stored page, as subjectSummaries builds it from the page's digest (cardOf). */
-const summaryOf = (x: Stored): SubjectSummary => ({ id: x.id, name: x.page.name || x.id, oneLine: x.page.oneLine, hasPage: true, logo: null, ...cardOf(x.page, x.latest as never, x.pics as never) }) as unknown as SubjectSummary;
+/** Each stored page's page job, with a logo of its own (a distinct data URL), so a logo taken from elsewhere shows up. */
+const logoOf = (id: string) => `data:image/png;base64,${Buffer.from(id).toString("base64")}`;
+const latestOf = (x: Stored) => ({ ...x.latest, logo: logoOf(x.id), logoHash: `h-${x.id}` });
+
+/** A Home summary of a stored page, as subjectSummaries builds it from the page's digest (cardOf, pictureLogoOf). */
+const summaryOf = (x: Stored): SubjectSummary => ({ id: x.id, name: x.page.name || x.id, oneLine: x.page.oneLine, hasPage: true, logo: pictureLogoOf(x.page, latestOf(x), x.pics as never).url, ...cardOf(x.page, x.latest as never, x.pics as never) }) as unknown as SubjectSummary;
 const summaries = stored.map(summaryOf);
 const graph = graphPages(summaries);
 
 const unescape = (h: string) => h.replace(/&amp;/g, "&").replace(/&#x27;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">");
 const text = (h: string) => unescape(h.replace(/<[^>]+>/g, "")).replace(/\s+/g, " ").trim();
 const inCtx = (el: ReturnType<typeof createElement>) => renderToStaticMarkup(createElement(GraphNamesContext.Provider, { value: graph }, el));
+const srcOf = (h: string, cls: string) => unescape(new RegExp(`<img class="${cls}" src="([^"]*)"`).exec(h)?.[1] ?? "") || null;
+const logoSrc = (h: string) => unescape(/<span class="logo[^"]*logo-img"[^>]*><img src="([^"]*)"/.exec(h)?.[1] ?? "") || null;
 
-function cardShows(s: SubjectSummary) {
-  const h = inCtx(createElement(RecentCard, { s, items: null }));
-  const charge = /<p class="rcard-charge">(.*?)<\/p>/.exec(h)?.[1];
-  return { inCharge: charge ? text(charge).replace(/^In charge: /, "") : "", flag: h.includes("Needs a rebuild") };
+/**
+ * Deterministic screenshot reads: only the last listed slot is a usable capture (1280 by 800); the others are a full-
+ * page capture, a 1 by 1 placeholder and a failed check, in turn.
+ */
+function readerFor(id: string, slots: number[]) {
+  return async (slot: number) => {
+    const i = slots.indexOf(slot);
+    if (i === slots.length - 1) return { url: `data:image/png;base64,shot-${id}-${slot}`, width: 1280, height: 800 };
+    if (i % 3 === 0) return { url: `data:image/png;base64,tall-${slot}`, width: 1280, height: 4000 };
+    if (i % 3 === 1) return { url: `data:image/png;base64,px-${slot}`, width: 1, height: 1 };
+    throw new Error("hash mismatch");
+  };
+}
+
+/** The card as RecentCard renders it, with the screenshot its own reader (readFirstUsable over pictureOf) picks. */
+async function cardShows(s: SubjectSummary, read: (slot: number) => Promise<{ url: string | null; width?: number; height?: number }>) {
+  const got = await readFirstUsable(pictureOf(s).slots, read);
+  const h = inCtx(createElement(RecentCard, { s, items: null, shot: got?.url ?? null }));
+  const p = (cls: string, label: string) => {
+    const v = new RegExp(`<p class="${cls}">(.*?)</p>`).exec(h)?.[1];
+    return v ? text(v).replace(new RegExp(`^${label}: `), "") : "";
+  };
+  return { inCharge: p("rcard-charge", "In charge"), builtOn: p("rcard-charge rcard-built", "Built on"), flag: h.includes("Needs a rebuild"), shot: srcOf(h, "rcard-shot"), tile: srcOf(h, "rcard-logo"), logo: logoSrc(h) };
 }
 function rowShows(s: SubjectSummary) {
   const h = inCtx(createElement("table", null, createElement("tbody", null, createElement(AppRow, { s, used: 0 }))));
   const cells = [...h.matchAll(/<td[^>]*>(.*?)<\/td>/g)].map((m) => text(m[1]!));
   const dash = (v: string) => (v === "–" ? "" : v);
-  return { inCharge: dash(cells[1]!), builtOn: dash(cells[2]!), flag: h.includes("Needs a rebuild") };
+  return { inCharge: dash(cells[1]!), builtOn: dash(cells[2]!), flag: h.includes("Needs a rebuild"), logo: logoSrc(h) };
 }
-function sideShows(x: Stored) {
+/** The page as Record's Overview renders it: one appFacts for the header and the side column, and the screenshot row's pick. */
+async function pageShows(x: Stored, read: (slot: number) => Promise<{ url: string | null; width?: number; height?: number }>) {
   const me = graph.find((p) => p.id === x.id) ?? null;
-  const m = { subject: { id: x.id }, sections: [] } as unknown as RecordModel;
-  const h = renderToStaticMarkup(createElement(SideColumn, { m, page: x.page, name: x.page.name || x.id, me, graph }));
-  const dd = (k: string) => text((new RegExp(`<dt>${k}</dt><dd[^>]*>(.*?)</dd>`).exec(h)?.[1] ?? "").replace(/<span class="side-sub">.*?<\/span>/, ""));
+  const m = { subject: { id: x.id }, sections: [], page: x.page } as unknown as RecordModel;
+  const facts = appFacts(factsSourceOfPage(x.id, x.page, cardOf(x.page, x.latest as never, x.pics as never), pictureLogoOf(x.page, latestOf(x), x.pics as never).url), graph);
+  const side = renderToStaticMarkup(createElement(SideColumn, { m, page: x.page, name: x.page.name || x.id, me, graph, facts }));
+  const head = renderToStaticMarkup(createElement(ProductHeader, { m, name: x.page.name || x.id, latest: undefined, logo: facts.picture.logo }));
+  const dd = (k: string) => text((new RegExp(`<dt>${k}</dt><dd[^>]*>(.*?)</dd>`).exec(side)?.[1] ?? "").replace(/<span class="side-sub">.*?<\/span>/, ""));
   const nc = (v: string) => (v === "Not checked yet" ? "" : v);
-  return { inCharge: nc(dd("In charge")), builtOn: nc(dd("Built on")) };
+  // The screenshot row: every listed slot read (ShotRow), each kept only when usable, the first shown leads.
+  const listed = declaredShots(x.page.screenshots, x.latest.req.kind);
+  const urls = new Map<number, string | null>();
+  for (const sh of listed) urls.set(sh.slot, await read(sh.slot).then((r) => usableUrlOf({ slot: sh.slot, ...r }), () => null));
+  const lead = shownSlots(listed, urls)[0];
+  return { inCharge: nc(dd("In charge")), builtOn: nc(dd("Built on")), flag: side.includes("Needs a rebuild"), shot: lead ? urls.get(lead.slot)! : null, logo: logoSrc(head) };
 }
 
-describe("R1 / item 10: every stored page shows the same values on its card, its Table row and its side column", () => {
+describe("R1 / item 10: every stored page shows the same values on its card, its Table row and its page", () => {
   it("has stored pages to check", () => expect(stored.length).toBeGreaterThanOrEqual(9));
   for (const x of stored) {
-    it(x.id, () => {
+    it(x.id, async () => {
       const s = summaries.find((y) => y.id === x.id)!;
-      const card = cardShows(s);
+      const read = readerFor(x.id, pictureOf(s).slots);
+      const card = await cardShows(s, read);
       const row = rowShows(s);
-      const side = sideShows(x);
-      const cardFacts = appFacts(s, graph);
-      const sideFacts = appFacts(factsSourceOfPage(x.id, x.page, cardOf(x.page, x.latest as never, x.pics as never), null), graph);
+      const page = await pageShows(x, read);
       // In charge and Built on, as each view renders them.
-      expect(row.inCharge).toBe(side.inCharge);
-      if (card.inCharge || side.inCharge) expect(card.inCharge).toBe(side.inCharge);
-      expect(row.builtOn).toBe(side.builtOn);
-      // The flag: the card's chip, the row's chip and the page's own value.
-      expect(card.flag).toBe(sideFacts.needsRebuild);
-      expect(row.flag).toBe(sideFacts.needsRebuild);
-      // The picture: the same slots in the same order and the same logo.
-      expect(pictureOf(s)).toEqual(sideFacts.picture);
-      expect(cardFacts).toEqual(sideFacts);
+      expect(card.inCharge).toBe(page.inCharge);
+      expect(row.inCharge).toBe(page.inCharge);
+      expect(card.builtOn).toBe(page.builtOn);
+      expect(row.builtOn).toBe(page.builtOn);
+      // The flag: the card's chip, the row's chip and the chip in the page's side column.
+      expect(card.flag).toBe(page.flag);
+      expect(row.flag).toBe(page.flag);
+      expect(page.flag).toBe(needsRebuildOf(s));
+      // The picture: the card's screenshot is the one the page's screenshot row leads with; without one, the card's
+      // logo tile. The logo is the same image on the card, in the row and in the page header.
+      expect(card.shot).toBe(page.shot);
+      if (!card.shot) expect(card.tile).toBe(page.logo);
+      expect(card.logo).toBe(page.logo);
+      expect(row.logo).toBe(page.logo);
+      expect(page.logo).toBe(logoOf(x.id));
     });
   }
+  it("a stored page whose usable screenshot is listed fourth shows it on the card and leads its page", async () => {
+    const x = stored.find((y) => (y.page.screenshots?.length ?? 0) >= 4)!;
+    const s = summaryOf(x);
+    const slots = pictureOf(s).slots;
+    expect(slots.length).toBeGreaterThanOrEqual(4);
+    const read = readerFor(x.id, slots);
+    expect((await cardShows(s, read)).shot).toBe(`data:image/png;base64,shot-${x.id}-${slots[slots.length - 1]}`);
+    expect((await pageShows(x, read)).shot).toBe(`data:image/png;base64,shot-${x.id}-${slots[slots.length - 1]}`);
+    // No usable capture at all: the card shows the logo tile and the page no screenshot.
+    const none = async () => ({ url: "data:image/png;base64,x", width: 1, height: 1 });
+    const card = await cardShows(s, none);
+    expect(card.shot).toBeNull();
+    expect(card.tile).toBe(logoOf(x.id));
+    expect((await pageShows(x, none)).shot).toBeNull();
+  });
   it("Needs a rebuild: the chip count equals the filter's number, and a complete page is never flagged", () => {
     const flagged = summaries.filter((s) => rowShows(s).flag).length;
     expect(flagged).toBe(summaries.filter(needsRebuildOf).length);
     for (const x of stored) if (x.page.answers?.what_it_does && x.page.answers.who_controls_it && x.page.answers.built_on) expect(needsRebuildOf(summaryOf(x))).toBe(false);
   });
-  it("item 6: changeme's Table row names what its page's side column names", () => {
+  it("item 5: a digest taken before glance.answered is not reused, and the flag follows the actual answers", () => {
+    const old = { type: "digest", v: 9, id: "old.example", hasPage: true, glance: { controlled: "A wallet", builtOn: "Ethereum" } };
+    const cur = { type: "digest", v: 9, id: "new.example", hasPage: true, glance: { answered: ["who_controls_it", "built_on"], controlled: "A wallet", builtOn: "Ethereum" } };
+    const { digests } = splitDigests([old, cur]);
+    expect(digests.has("old.example")).toBe(false);
+    expect(digests.has("new.example")).toBe(true);
+    expect(answeredOf(old.glance as never)).toBeNull();
+    expect(needsRebuildOf({ hasPage: true, glance: { answered: ["who_controls_it", "built_on"], controlled: "A wallet", builtOn: "Ethereum" } } as never)).toBe(true);
+    expect(needsRebuildOf({ hasPage: true, glance: { answered: ["what_it_does", "who_controls_it", "built_on"] } } as never)).toBe(false);
+  });
+  it("item 6: changeme's Table row names what its page's side column names", async () => {
     const x = stored.find((y) => y.id === "changeme.imd.site");
     if (!x) return;
+    const page = await pageShows(x, async () => ({ url: null }));
     expect(rowShows(summaryOf(x)).builtOn).not.toBe("");
-    expect(rowShows(summaryOf(x)).builtOn).toBe(sideShows(x).builtOn);
+    expect(rowShows(summaryOf(x)).builtOn).toBe(page.builtOn);
+    expect((await cardShows(summaryOf(x), async () => ({ url: null }))).builtOn).toBe(page.builtOn);
   });
   it("no view formats these values itself", () => {
     const home = readFileSync("src/HomeViews.tsx", "utf8");
@@ -109,6 +176,19 @@ describe("item 2: the first usable screenshot is chosen from any position", () =
     expect(r?.slot).toBe(4);
     expect(firstUsable([{ slot: 2, ...tall }, { slot: 3, url: "data:c", width: 1280, height: 720 }])?.slot).toBe(3);
     expect(await readFirstUsable([1], async () => tall)).toBeNull();
+  });
+});
+
+describe("item 3: a Quick page file that parses but holds no page", () => {
+  it("is broken page data, like the same bytes in a Deep write-up", () => {
+    expect(() => readQuickPage("{}", "example.com")).toThrow(PAGE_BROKEN);
+    expect(() => readQuickPage("{", "example.com")).toThrow(PAGE_BROKEN);
+    expect(() => readQuickPage('{"subject":{"name":""}}', "example.com")).toThrow(PAGE_BROKEN);
+    const ok = stored.find((y) => y.latest.req.kind === "add")!;
+    expect(readQuickPage(JSON.stringify({ subject: { name: ok.page.name } }), ok.id).name).toBe(ok.page.name);
+    const failed = { req: { action: ACTIONS.research, kind: "add" }, page: null, sourcesError: PAGE_BROKEN } as never;
+    expect(isFailedPage(failed)).toBe(true);
+    expect(readFileSync("src/useActivity.ts", "utf8")).toContain("page = readQuickPage(f.text, req.subject);");
   });
 });
 
@@ -154,7 +234,7 @@ describe("item 8: Latest activity reads in windows of at most 2,000 blocks", () 
     const fetchMock = vi.fn(async (url: string, init: { body: string }) => {
       seen.push(url);
       if (url.includes("publicnode")) throw new TypeError("Failed to fetch");
-      if (url.includes("llamarpc")) return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, error: { message: "query exceeds max results" } }));
+      if (url.includes("tenderly")) return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, error: { message: "query exceeds max results" } }));
       const body = JSON.parse(init.body);
       return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: body.method === "eth_blockNumber" ? "0x3e8" : [] }));
     });
@@ -163,11 +243,65 @@ describe("item 8: Latest activity reads in windows of at most 2,000 blocks", () 
       const r = await scanActivity([e], 0, publicRpc);
       expect(r.rows).toEqual([]);
       expect(r.error).toBeNull();
-      expect(seen.some((u) => u.includes("drpc"))).toBe(true);
+      expect(seen.some((u) => u.includes("mevblocker"))).toBe(true);
       expect(r.requests).toBeLessThanOrEqual(ACTIVITY_MAX_REQUESTS);
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+  it("keeps a node's range limit when the other nodes fail (403, 525, a timeout) and reads that window again on it", async () => {
+    // The refusal sequence the review saw on changeme at Ethereum head 26,566,828: the first two windows read, then the
+    // third refused by every node, only dRPC naming its limit (100 blocks) in an HTTP 400 body.
+    const head = 26_566_828;
+    const sel = toEventSelector("event Ping(address indexed who)");
+    const T_ADDR = T.split(":").pop()!;
+    const hit = head - 4_000 - 50;
+    const log = { address: T_ADDR, topics: [sel, "0x" + "0".repeat(24) + "11".repeat(20)], data: "0x", blockNumber: "0x" + hit.toString(16), transactionHash: "0x" + "ab".repeat(32), logIndex: "0x0" };
+    const calls: { url: string; from: number; to: number }[] = [];
+    const prev = ACTIVITY_TIMEOUT.ms;
+    ACTIVITY_TIMEOUT.ms = 30;
+    const ok = (result: unknown) => new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result }));
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init: { body: string; signal: AbortSignal }) => {
+      const body = JSON.parse(init.body);
+      if (Array.isArray(body)) return new Response(JSON.stringify(body.map((x: { id: number }) => ({ jsonrpc: "2.0", id: x.id, result: { timestamp: "0x6700000" } }))));
+      if (body.method === "eth_blockNumber") return ok("0x" + head.toString(16));
+      const from = Number(body.params[0].fromBlock);
+      const to = Number(body.params[0].toBlock);
+      calls.push({ url, from, to });
+      // Only the third 2,000-block window is refused (0x195493d–0x195510c in the review); narrower reads of it are not.
+      const third = to === head - 4_000 && from === head - 5_999;
+      if (!third) return ok(from <= hit && hit <= to ? [log] : []);
+      if (url.includes("publicnode") || url.includes("tenderly")) return new Response("Forbidden", { status: 403 });
+      if (url.includes("llamarpc")) return new Response("", { status: 525 });
+      if (url.includes("drpc")) {
+        return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, error: { code: 35, message: "ranges over 100 blocks are not supported on freemium tier" } }), { status: 400 });
+      }
+      // mevblocker and 1rpc stall: the per-node timeout moves on.
+      return new Promise<Response>((_, rej) => init.signal.addEventListener("abort", () => rej(new DOMException("aborted", "AbortError"))));
+    }));
+    try {
+      const r = await scanActivity([e], 0, publicRpc, 1);
+      expect(r.error).toBeNull();
+      expect(r.rows.map((x) => x.block)).toContain(hit);
+      expect(r.requests).toBeLessThanOrEqual(ACTIVITY_MAX_REQUESTS);
+      // The refused window was read again at the 100 blocks dRPC named (by the first node that serves it), and the
+      // reader went back to 2,000-block windows.
+      const retry = calls.find((c) => c.to === head - 4_000 && c.to - c.from + 1 === 100);
+      expect(retry).toBeTruthy();
+      expect(retry!.to).toBe(head - 4_000);
+      const later = calls.filter((c) => c.to < retry!.from);
+      expect(later.length).toBeGreaterThan(0);
+      expect(later.some((c) => c.to - c.from + 1 === ACTIVITY_CHUNK)).toBe(true);
+      for (const c of calls) expect(c.to - c.from + 1).toBeLessThanOrEqual(ACTIVITY_CHUNK);
+      expect(activityRpcs(1)).toContain("https://rpc.mevblocker.io");
+    } finally {
+      ACTIVITY_TIMEOUT.ms = prev;
+      vi.unstubAllGlobals();
+    }
+  });
+  it("a partly read result never shows the node's error, only the chain and Try again", () => {
+    const pp = readFileSync("src/ProductPage.tsx", "utf8");
+    expect(pp).not.toContain("{state.error}");
   });
   it("when every node fails, the page says a plain line with Try again, never the raw error", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => {

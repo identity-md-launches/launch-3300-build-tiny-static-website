@@ -1,5 +1,5 @@
 import { newestPictures } from "./research";
-import { declaredShots, type AnswerKey } from "./facts";
+import { declaredShots, pictureLogoOf, type AnswerKey } from "./facts";
 import { ANSWER_KEYS, contractId, isNotChecked, type GraphPage, type Link, type Thing } from "./graph";
 import { questionsOf, type QuestionState } from "./questions";
 /**
@@ -895,8 +895,8 @@ function summaryOf(id: string, list: Activity[], core = coreOf(list)): SubjectSu
     ranked: rankedAddresses(core.page),
     // A cached row's logo is shown only while its page, parsed by this version, still names an icon source: a share
     // banner saved by an earlier read (isShareImage) gives the letter tile.
-    logo: core.page?.logo ? core.latest?.logo ?? null : null,
-    logoHash: core.page?.logo ? core.latest?.logoHash ?? null : null,
+    logo: pictureLogoOf(core.page, core.latest, newestPictures(list, id)).url,
+    logoHash: pictureLogoOf(core.page, core.latest, newestPictures(list, id)).hash,
     status: core.page ? null : firstPageStatus(list),
     ...cardOf(core.page, core.latest, newestPictures(list, id)),
     outdated: outdatedOf(core),
